@@ -1,0 +1,341 @@
+package com.example.nodistra.data.local
+
+import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.doublePreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import androidx.room.Dao
+import androidx.room.Database
+import androidx.room.Entity
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.PrimaryKey
+import androidx.room.Query
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import com.example.nodistra.domain.model.BlockReason
+import com.example.nodistra.domain.model.BlockState
+import com.example.nodistra.domain.model.UserProfile
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import org.json.JSONArray
+import java.time.Instant
+import java.time.LocalTime
+import java.util.Date
+
+private val Context.storageDataStore by preferencesDataStore(
+    name = "nodistra_preferences"
+)
+
+sealed class StorageError(message: String) : Exception(message) {
+    data class encodingFailed(val detail: String) :
+        StorageError("No se pudo codificar el objeto a JSON: $detail")
+
+    data class decodingFailed(val detail: String) :
+        StorageError("No se pudo decodificar el objeto desde JSON: $detail")
+
+    object userDefaultsUnavailable :
+        StorageError("El almacenamiento local no está disponible.")
+
+    object profileNotFound :
+        StorageError("No se encontró un perfil de usuario guardado.")
+
+    object blockStateNotFound :
+        StorageError("No se encontró un estado de bloqueo guardado.")
+
+    object saveFailed :
+        StorageError("No se pudieron guardar los datos.")
+
+    object loadFailed :
+        StorageError("No se pudieron cargar los datos.")
+
+    val errorDescription: String
+        get() = message ?: "Error de almacenamiento."
+}
+
+@Entity(tableName = "user_profile")
+data class UserProfileEntity(
+    @PrimaryKey val id: Int = 0,
+    val displayName: String,
+    val dailyLimitMinutes: Int,
+    val sleepTime: String,
+    val wakeTime: String,
+    val coolingPauseDurationSeconds: Long,
+    val selectedPackageNamesJson: String
+)
+
+@Entity(tableName = "block_state")
+data class BlockStateEntity(
+    @PrimaryKey val id: Int = 0,
+    val isActive: Boolean,
+    val reason: String,
+    val unlockTimeEpochMillis: Long,
+    val message: String
+)
+
+@Dao
+interface UserProfileDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun save(userProfile: UserProfileEntity)
+
+    @Query("SELECT * FROM user_profile WHERE id = 0 LIMIT 1")
+    suspend fun load(): UserProfileEntity?
+
+    @Query("DELETE FROM user_profile")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface BlockStateDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun save(blockState: BlockStateEntity)
+
+    @Query("SELECT * FROM block_state WHERE id = 0 LIMIT 1")
+    suspend fun load(): BlockStateEntity?
+
+    @Query("DELETE FROM block_state")
+    suspend fun deleteAll()
+}
+
+@Database(
+    entities = [UserProfileEntity::class, BlockStateEntity::class],
+    version = 1,
+    exportSchema = false
+)
+abstract class StorageDatabase : RoomDatabase() {
+    abstract fun userProfileDao(): UserProfileDao
+    abstract fun blockStateDao(): BlockStateDao
+}
+
+class StorageManager private constructor(context: Context) {
+
+    private val database = Room.databaseBuilder(
+        context.applicationContext,
+        StorageDatabase::class.java,
+        "nodistra_storage.db"
+    ).build()
+
+    private val sharedPreferences = context.applicationContext.storageDataStore
+    private val queue = Mutex()
+
+    private object Keys {
+        val userProfile = stringPreferencesKey("dd_user_profile")
+        val blockState = stringPreferencesKey("dd_block_state")
+        val onboardingCompleted = booleanPreferencesKey("dd_onboarding_completed")
+        val lastSyncTimestamp = doublePreferencesKey("dd_last_sync_timestamp")
+        val dailyLimitDay = stringPreferencesKey("dd_daily_limit_reached_day")
+    }
+
+    suspend fun saveUserProfile(profile: UserProfile) {
+        queue.withLock {
+            val entity = try {
+                profile.toEntity()
+            } catch (error: Exception) {
+                throw StorageError.encodingFailed(
+                    error.localizedMessage ?: error.toString()
+                )
+            }
+
+            try {
+                database.userProfileDao().save(entity)
+            } catch (error: Exception) {
+                throw StorageError.saveFailed
+            }
+        }
+    }
+
+    suspend fun loadUserProfile(): UserProfile? = queue.withLock {
+        val entity = try {
+            database.userProfileDao().load()
+        } catch (error: Exception) {
+            throw StorageError.loadFailed
+        } ?: return@withLock null
+
+        try {
+            entity.toModel()
+        } catch (error: Exception) {
+            throw StorageError.decodingFailed(
+                error.localizedMessage ?: error.toString()
+            )
+        }
+    }
+
+    suspend fun saveBlockState(state: BlockState) {
+        queue.withLock {
+            val entity = try {
+                state.toEntity()
+            } catch (error: Exception) {
+                throw StorageError.encodingFailed(
+                    error.localizedMessage ?: error.toString()
+                )
+            }
+
+            try {
+                database.blockStateDao().save(entity)
+            } catch (error: Exception) {
+                throw StorageError.saveFailed
+            }
+        }
+    }
+
+    suspend fun loadBlockState(): BlockState? = queue.withLock {
+        val entity = try {
+            database.blockStateDao().load()
+        } catch (error: Exception) {
+            throw StorageError.loadFailed
+        } ?: return@withLock null
+
+        try {
+            entity.toModel()
+        } catch (error: Exception) {
+            throw StorageError.decodingFailed(
+                error.localizedMessage ?: error.toString()
+            )
+        }
+    }
+
+    suspend fun isOnboardingCompleted(): Boolean = queue.withLock {
+        try {
+            sharedPreferences.data.first()[Keys.onboardingCompleted] ?: false
+        } catch (error: Exception) {
+            throw StorageError.loadFailed
+        }
+    }
+
+    suspend fun setOnboardingCompleted(completed: Boolean) {
+        queue.withLock {
+            try {
+                sharedPreferences.edit { preferences ->
+                    preferences[Keys.onboardingCompleted] = completed
+                }
+            } catch (error: Exception) {
+                throw StorageError.saveFailed
+            }
+        }
+    }
+
+    suspend fun saveLastSyncTimestamp(date: Date) {
+        queue.withLock {
+            try {
+                sharedPreferences.edit { preferences ->
+                    preferences[Keys.lastSyncTimestamp] =
+                        date.time / 1_000.0
+                }
+            } catch (error: Exception) {
+                throw StorageError.saveFailed
+            }
+        }
+    }
+
+    suspend fun loadLastSyncTimestamp(): Date? = queue.withLock {
+        try {
+            val interval = sharedPreferences.data.first()[Keys.lastSyncTimestamp]
+                ?: return@withLock null
+            Date((interval * 1_000).toLong())
+        } catch (error: Exception) {
+            throw StorageError.loadFailed
+        }
+    }
+
+    suspend fun markDailyLimitReached(dayKey: String) {
+        queue.withLock {
+            try {
+                sharedPreferences.edit { preferences ->
+                    preferences[Keys.dailyLimitDay] = dayKey
+                }
+            } catch (error: Exception) {
+                throw StorageError.saveFailed
+            }
+        }
+    }
+
+    suspend fun dailyLimitReachedDay(): String? = queue.withLock {
+        try {
+            sharedPreferences.data.first()[Keys.dailyLimitDay]
+        } catch (error: Exception) {
+            throw StorageError.loadFailed
+        }
+    }
+
+    suspend fun resetAllData() {
+        queue.withLock {
+            try {
+                database.userProfileDao().deleteAll()
+                database.blockStateDao().deleteAll()
+                sharedPreferences.edit { preferences ->
+                    preferences.remove(Keys.userProfile)
+                    preferences.remove(Keys.blockState)
+                    preferences.remove(Keys.onboardingCompleted)
+                    preferences.remove(Keys.lastSyncTimestamp)
+                    preferences.remove(Keys.dailyLimitDay)
+                }
+            } catch (error: Exception) {
+                throw StorageError.saveFailed
+            }
+        }
+    }
+
+    private fun UserProfile.toEntity(): UserProfileEntity {
+        val selectedPackageNamesJson = JSONArray().apply {
+            selectedPackageNames.forEach(::put)
+        }.toString()
+
+        return UserProfileEntity(
+            displayName = displayName,
+            dailyLimitMinutes = dailyLimitMinutes,
+            sleepTime = sleepTime.toString(),
+            wakeTime = wakeTime.toString(),
+            coolingPauseDurationSeconds = coolingPauseDurationSeconds,
+            selectedPackageNamesJson = selectedPackageNamesJson
+        )
+    }
+
+    private fun UserProfileEntity.toModel(): UserProfile {
+        val packages = JSONArray(selectedPackageNamesJson)
+        val selectedPackageNames = buildSet {
+            for (index in 0 until packages.length()) {
+                add(packages.getString(index))
+            }
+        }
+
+        return UserProfile(
+            displayName = displayName,
+            dailyLimitMinutes = dailyLimitMinutes,
+            sleepTime = LocalTime.parse(sleepTime),
+            wakeTime = LocalTime.parse(wakeTime),
+            coolingPauseDurationSeconds = coolingPauseDurationSeconds,
+            selectedPackageNames = selectedPackageNames
+        )
+    }
+
+    private fun BlockState.toEntity() = BlockStateEntity(
+        isActive = isActive,
+        reason = reason.name,
+        unlockTimeEpochMillis = unlockTime.toEpochMilli(),
+        message = message
+    )
+
+    private fun BlockStateEntity.toModel() = BlockState(
+        isActive = isActive,
+        reason = BlockReason.valueOf(reason),
+        unlockTime = Instant.ofEpochMilli(unlockTimeEpochMillis),
+        message = message
+    )
+
+    companion object {
+        @Volatile
+        private var instance: StorageManager? = null
+
+        val shared: StorageManager
+            get() = instance ?: throw StorageError.userDefaultsUnavailable
+
+        fun initialize(context: Context): StorageManager =
+            instance ?: synchronized(this) {
+                instance ?: StorageManager(context.applicationContext)
+                    .also { instance = it }
+            }
+    }
+}
