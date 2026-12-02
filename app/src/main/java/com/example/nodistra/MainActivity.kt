@@ -21,7 +21,7 @@ class MainActivity : ComponentActivity() {
             NoDistraTheme {
                 Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
                     Greeting(
-                        name = "Android",
+                        name = "Angel",
                         modifier = Modifier.padding(innerPadding)
                     )
                 }
@@ -42,6 +42,6 @@ fun Greeting(name: String, modifier: Modifier = Modifier) {
 @Composable
 fun GreetingPreview() {
     NoDistraTheme {
-        Greeting("Android")
+        Greeting("Angel")
     }
 }
