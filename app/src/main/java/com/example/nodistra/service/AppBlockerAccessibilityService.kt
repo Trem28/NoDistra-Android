@@ -14,7 +14,7 @@ import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
-import androidx.lifecycle.ViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeLifecycleOwner
 import com.example.nodistra.data.local.StorageManager
 import com.example.nodistra.domain.engine.BlockEngine
 import com.example.nodistra.domain.model.BlockState
@@ -172,7 +172,7 @@ class AppBlockerAccessibilityService :
             setViewCompositionStrategy(
                 ViewCompositionStrategy.DisposeOnDetachedFromWindow
             )
-            ViewTreeLifecycleOwner.set(this, this@AppBlockerAccessibilityService)
+            setViewTreeLifecycleOwner(this@AppBlockerAccessibilityService)
             contentDescription = "Bloqueo de $appName"
             setContent {
                 NoDistraTheme {

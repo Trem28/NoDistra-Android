@@ -93,7 +93,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
 
         val accessibilityComponent = ComponentName(
             appContext,
-            "com.example.nodistra.service.AppBlockingAccessibilityService"
+            "com.example.nodistra.service.AppBlockerAccessibilityService"
         ).flattenToString()
 
         val enabledServices = Settings.Secure.getString(

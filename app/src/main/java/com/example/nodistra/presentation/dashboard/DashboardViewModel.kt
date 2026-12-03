@@ -187,7 +187,7 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     private fun isAccessibilityServiceEnabled(): Boolean {
         val componentName = ComponentName(
             appContext,
-            "com.example.nodistra.service.AppBlockingAccessibilityService"
+            "com.example.nodistra.service.AppBlockerAccessibilityService"
         ).flattenToString()
 
         val enabledServices = Settings.Secure.getString(
