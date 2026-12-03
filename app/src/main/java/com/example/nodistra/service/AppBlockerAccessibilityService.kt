@@ -16,6 +16,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import com.example.nodistra.data.local.StorageManager
+import com.example.nodistra.data.service.UsageStatsHelper
 import com.example.nodistra.domain.engine.BlockEngine
 import com.example.nodistra.domain.model.BlockState
 import com.example.nodistra.presentation.shield.ShieldOverlayScreen
@@ -87,30 +88,41 @@ class AppBlockerAccessibilityService :
         eventJob = serviceScope.launch {
             try {
                 val result = withContext(Dispatchers.IO) {
-                    BlockEngine.reevaluate()
+                    val storage = StorageManager.shared
+                    val profile = storage.loadUserProfile()
+                        ?: return@withContext null
+                    val usageHelper = UsageStatsHelper(applicationContext)
 
-                    val profile = StorageManager.shared.loadUserProfile()
-                    val blockState = StorageManager.shared.loadBlockState()
-                    val shouldBlock = packageName != applicationContext.packageName &&
-                            profile != null &&
-                            packageName in profile.selectedPackageNames &&
-                            blockState != null &&
-                            blockState.isActive &&
-                            blockState.unlockTime.isAfter(Instant.now())
-
-                    val appName = if (shouldBlock) {
-                        try {
-                            packageManager.getApplicationInfo(packageName, 0)
-                                .loadLabel(packageManager)
-                                .toString()
-                        } catch (_: PackageManager.NameNotFoundException) {
-                            packageName
-                        }
+                    val usedSecondsToday = if (usageHelper.hasUsageAccess()) {
+                        usageHelper.getDailyUsage(profile).totalSeconds
                     } else {
-                        ""
+                        null
                     }
 
-                    if (shouldBlock) blockState to appName else null
+                    val now = Instant.now()
+                    BlockEngine.reevaluate(
+                        now = now,
+                        usedSecondsToday = usedSecondsToday
+                    )
+
+                    val blockState = storage.loadBlockState()
+                    val appName = try {
+                        val appInfo = packageManager.getApplicationInfo(packageName, 0)
+                        packageManager.getApplicationLabel(appInfo).toString()
+                    } catch (_: PackageManager.NameNotFoundException) {
+                        packageName
+                    }
+
+                    if (
+                        packageName in profile.selectedPackageNames &&
+                        blockState != null &&
+                        blockState.isActive &&
+                        blockState.unlockTime.isAfter(now)
+                    ) {
+                        blockState to appName
+                    } else {
+                        null
+                    }
                 }
 
                 if (foregroundPackageName != packageName) return@launch

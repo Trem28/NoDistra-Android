@@ -1,16 +1,11 @@
 package com.example.nodistra.domain.usecase
 
 import android.content.Context
-import android.util.Log
-import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
-import androidx.work.WorkerParameters
-import com.example.nodistra.data.local.StorageManager
-import com.example.nodistra.domain.engine.BlockEngine
 import com.example.nodistra.domain.model.UserProfile
-import kotlinx.coroutines.CancellationException
+import com.example.nodistra.service.BlockSchedulerWorker
 import java.time.LocalTime
 import java.util.concurrent.TimeUnit
 
@@ -18,8 +13,9 @@ object MonitoringScheduler {
 
     const val minimumWindowMinutes = 15L
 
-    private const val DAILY_WORK_NAME = "noDistra.daily"
-    private const val SLEEP_WORK_NAME = "noDistra.sleep"
+    private const val WORK_NAME = "noDistra.blockScheduler"
+    private const val OLD_DAILY_WORK_NAME = "noDistra.daily"
+    private const val OLD_SLEEP_WORK_NAME = "noDistra.sleep"
 
     fun sleepWindowMinutes(sleepTime: LocalTime, wakeTime: LocalTime): Int {
         val sleepMin = sleepTime.hour * 60 + sleepTime.minute
@@ -33,60 +29,25 @@ object MonitoringScheduler {
     fun start(context: Context, profile: UserProfile) {
         val workManager = WorkManager.getInstance(context.applicationContext)
 
-        val dailyWork = PeriodicWorkRequestBuilder<BlockMonitoringWorker>(
+        workManager.cancelUniqueWork(OLD_DAILY_WORK_NAME)
+        workManager.cancelUniqueWork(OLD_SLEEP_WORK_NAME)
+
+        val request = PeriodicWorkRequestBuilder<BlockSchedulerWorker>(
             minimumWindowMinutes,
             TimeUnit.MINUTES
         ).build()
 
         workManager.enqueueUniquePeriodicWork(
-            DAILY_WORK_NAME,
+            WORK_NAME,
             ExistingPeriodicWorkPolicy.UPDATE,
-            dailyWork
+            request
         )
-
-        workManager.cancelUniqueWork(SLEEP_WORK_NAME)
-
-        val window = sleepWindowMinutes(profile.sleepTime, profile.wakeTime)
-        if (window >= minimumWindowMinutes) {
-            val sleepWork = PeriodicWorkRequestBuilder<BlockMonitoringWorker>(
-                minimumWindowMinutes,
-                TimeUnit.MINUTES
-            ).build()
-
-            workManager.enqueueUniquePeriodicWork(
-                SLEEP_WORK_NAME,
-                ExistingPeriodicWorkPolicy.UPDATE,
-                sleepWork
-            )
-        }
     }
 
     fun stop(context: Context) {
         val workManager = WorkManager.getInstance(context.applicationContext)
-        workManager.cancelUniqueWork(DAILY_WORK_NAME)
-        workManager.cancelUniqueWork(SLEEP_WORK_NAME)
-    }
-}
-
-class BlockMonitoringWorker(
-    context: Context,
-    workerParameters: WorkerParameters
-) : CoroutineWorker(context, workerParameters) {
-
-    override suspend fun doWork(): Result {
-        return try {
-            StorageManager.initialize(applicationContext)
-            BlockEngine.reevaluate()
-            Result.success()
-        } catch (error: CancellationException) {
-            throw error
-        } catch (error: Exception) {
-            Log.e(TAG, "Falló la reevaluación del bloqueo; se reintentará.", error)
-            Result.retry()
-        }
-    }
-
-    private companion object {
-        const val TAG = "BlockMonitoringWorker"
+        workManager.cancelUniqueWork(WORK_NAME)
+        workManager.cancelUniqueWork(OLD_DAILY_WORK_NAME)
+        workManager.cancelUniqueWork(OLD_SLEEP_WORK_NAME)
     }
 }

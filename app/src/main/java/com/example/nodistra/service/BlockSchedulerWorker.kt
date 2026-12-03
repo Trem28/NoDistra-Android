@@ -18,7 +18,6 @@ import androidx.work.WorkerParameters
 import com.example.nodistra.MainActivity
 import com.example.nodistra.data.local.StorageManager
 import com.example.nodistra.domain.engine.BlockEngine
-import com.example.nodistra.domain.engine.BlockTime
 import com.example.nodistra.domain.model.BlockReason
 import com.example.nodistra.domain.model.BlockState
 import kotlinx.coroutines.CancellationException
@@ -37,22 +36,18 @@ class BlockSchedulerWorker(
             val profile = storage.loadUserProfile() ?: return Result.success()
 
             val now = Instant.now()
-            val previousState = storage.loadBlockState()
-            val wasBlocked = previousState.isActiveAt(now)
+            val wasBlocked = storage.loadBlockState().isActiveAt(now)
 
-            if (hasUsageAccess()) {
-                val usedSecondsToday = getSelectedAppsUsageToday(
-                    profile.selectedPackageNames,
-                    now
-                )
-                val dailyLimitSeconds = profile.dailyLimitMinutes * 60L
-
-                if (usedSecondsToday >= dailyLimitSeconds) {
-                    storage.markDailyLimitReached(BlockTime.dayKey(now))
-                }
+            val usedSecondsToday = if (hasUsageAccess()) {
+                getSelectedAppsUsageToday(profile.selectedPackageNames, now)
+            } else {
+                null
             }
 
-            BlockEngine.reevaluate(now)
+            BlockEngine.reevaluate(
+                now = now,
+                usedSecondsToday = usedSecondsToday
+            )
 
             val currentState = storage.loadBlockState()
             if (!wasBlocked && currentState.isActiveAt(now)) {
@@ -137,23 +132,27 @@ class BlockSchedulerWorker(
         val title = when (blockState.reason) {
             BlockReason.SLEEP_MODE -> "Modo sueño activado"
             BlockReason.DAILY_LIMIT -> "Límite diario alcanzado"
-            BlockReason.COOLING_PAUSE, BlockReason.COOLDOWN -> "Pausa activa"
+            BlockReason.COOLING_PAUSE,
+            BlockReason.COOLDOWN -> "Pausa activa"
         }
 
-        val notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(applicationContext, CHANNEL_ID)
         } else {
             @Suppress("DEPRECATION")
             Notification.Builder(applicationContext)
         }
-            .setSmallIcon(android.R.drawable.ic_lock_idle_lock)
-            .setContentTitle(title)
-            .setContentText(blockState.message)
-            .setContentIntent(openAppIntent)
-            .setAutoCancel(true)
-            .build()
 
-        notificationManager.notify(NOTIFICATION_ID, notification)
+        notificationManager.notify(
+            NOTIFICATION_ID,
+            builder
+                .setSmallIcon(android.R.drawable.ic_lock_idle_lock)
+                .setContentTitle(title)
+                .setContentText(blockState.message)
+                .setContentIntent(openAppIntent)
+                .setAutoCancel(true)
+                .build()
+        )
     }
 
     private fun areNotificationsAllowed(): Boolean {
