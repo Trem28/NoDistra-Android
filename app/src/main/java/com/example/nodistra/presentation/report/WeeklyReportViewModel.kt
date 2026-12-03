@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.format.TextStyle
+import java.util.Locale
 
 data class WeeklyUsageDay(
     val dateLabel: String,
@@ -96,10 +98,8 @@ class WeeklyReportViewModel(application: Application) : AndroidViewModel(applica
                             days = summary.days.map { day ->
                                 WeeklyUsageDay(
                                     dateLabel = day.date.toString(),
-                                    dayLabel = day.date.dayOfWeek.name
-                                        .take(3)
-                                        .lowercase()
-                                        .replaceFirstChar { it.uppercase() },
+                                    dayLabel = day.date.dayOfWeek
+                                        .getDisplayName(TextStyle.NARROW, Locale.forLanguageTag("es")),
                                     usageSeconds = day.durationSeconds
                                 )
                             },

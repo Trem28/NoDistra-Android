@@ -10,6 +10,7 @@ import android.provider.Settings
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.nodistra.data.local.StorageManager
+import com.example.nodistra.data.service.ThirdPartyAppFilter
 import com.example.nodistra.domain.engine.BlockEngine
 import com.example.nodistra.domain.model.UserProfile
 import com.example.nodistra.domain.usecase.MonitoringScheduler
@@ -185,7 +186,10 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                     val packageName = activityInfo.packageName
 
                     if (packageName == appContext.packageName ||
-                        packageName.equals("com.whatsapp", ignoreCase = true)
+                        !ThirdPartyAppFilter.isThirdParty(
+                            appContext.packageManager,
+                            packageName
+                        )
                     ) {
                         return@mapNotNull null
                     }

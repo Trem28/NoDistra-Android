@@ -30,6 +30,7 @@ data class DashboardUiState(
     val profile: UserProfile? = null,
     val blockState: BlockState? = null,
     val dailyUsageSeconds: Long? = null,
+    val usageByAppSeconds: List<Long> = emptyList(),
     val restrictedApps: List<String> = emptyList(),
     val hasUsageAccess: Boolean = false,
     val isAccessibilityServiceEnabled: Boolean = false,
@@ -94,11 +95,17 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
                     } else {
                         null
                     }
+                    val usageByApp = if (usageAccess && profile != null) {
+                        queryUsageByAppSeconds(profile)
+                    } else {
+                        emptyList()
+                    }
 
                     DashboardData(
                         profile = profile,
                         blockState = blockState,
                         dailyUsageSeconds = usageSeconds,
+                        usageByAppSeconds = usageByApp,
                         restrictedApps = profile?.selectedPackageNames
                             ?.sorted()
                             ?.map(::getApplicationLabel)
@@ -113,6 +120,7 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
                     profile = result.profile,
                     blockState = result.blockState,
                     dailyUsageSeconds = result.dailyUsageSeconds,
+                    usageByAppSeconds = result.usageByAppSeconds,
                     restrictedApps = result.restrictedApps,
                     hasUsageAccess = result.hasUsageAccess,
                     isAccessibilityServiceEnabled =
@@ -174,6 +182,28 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         } / 1_000L
     }
 
+    private fun queryUsageByAppSeconds(profile: UserProfile): List<Long> {
+        val usageStatsManager =
+            appContext.getSystemService(UsageStatsManager::class.java) ?: return emptyList()
+
+        val startOfDay = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val now = System.currentTimeMillis()
+        val usageByPackage = usageStatsManager.queryAndAggregateUsageStats(startOfDay, now)
+        return profile.selectedPackageNames
+            .mapNotNull { packageName ->
+                usageByPackage[packageName]?.totalTimeInForeground
+            }
+            .filter { it > 0L }
+            .sortedDescending()
+            .take(MAX_CHART_BARS)
+            .map { it / 1_000L }
+    }
+
     private fun getApplicationLabel(packageName: String): String {
         return try {
             val applicationInfo = appContext.packageManager
@@ -217,8 +247,13 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         val profile: UserProfile?,
         val blockState: BlockState?,
         val dailyUsageSeconds: Long?,
+        val usageByAppSeconds: List<Long>,
         val restrictedApps: List<String>,
         val hasUsageAccess: Boolean,
         val isAccessibilityServiceEnabled: Boolean
     )
+
+    private companion object {
+        const val MAX_CHART_BARS = 12
+    }
 }

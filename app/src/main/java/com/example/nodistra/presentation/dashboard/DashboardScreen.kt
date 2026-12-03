@@ -1,6 +1,7 @@
 package com.example.nodistra.presentation.dashboard
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -8,6 +9,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -16,7 +19,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -29,7 +31,10 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -37,11 +42,13 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-private val DashboardNavy = Color(0xFF172331)
-private val DashboardSlate = Color(0xFF354454)
-private val DashboardForest = Color(0xFF557A62)
+private val DashboardNavy = Color(0xFF0F141C)
+private val DashboardSlate = Color(0xFF222B36)
+private val DashboardForest = Color(0xFF2D6A4F)
 private val DashboardText = Color(0xFFF2F4F2)
-private val DashboardMuted = Color(0xFFC1C9CC)
+private val DashboardMuted = Color(0xFF9AA7B2)
+private val DashboardEmerald = Color(0xFF438A68)
+private val DashboardAlert = Color(0xFF9C4B50)
 
 @Composable
 fun DashboardScreen(
@@ -104,15 +111,6 @@ fun DashboardScreen(
                         color = DashboardText,
                         style = MaterialTheme.typography.headlineMedium
                     )
-                    TextButton(
-                        onClick = viewModel::reload,
-                        enabled = !state.isRefreshing
-                    ) {
-                        Text(
-                            if (state.isRefreshing) "Actualizando…" else "Actualizar",
-                            color = DashboardMuted
-                        )
-                    }
                 }
             }
 
@@ -164,35 +162,39 @@ private fun StatusCard(state: DashboardUiState) {
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = DashboardSlate),
-        shape = RoundedCornerShape(16.dp)
+        colors = CardDefaults.cardColors(
+            containerColor = if (isBlocked) Color(0xFF30252B) else DashboardSlate
+        ),
+        shape = RoundedCornerShape(18.dp)
     ) {
-        Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
         ) {
-            Text(
-                text = if (isBlocked) {
-                    block?.reason?.let(::blockReasonTitle) ?: "Bloqueo activo"
-                } else {
-                    "Sin bloqueo activo"
-                },
-                color = if (isBlocked) Color(0xFFD8B18A) else DashboardForest,
-                style = MaterialTheme.typography.titleLarge
+            ShieldMark(
+                color = if (isBlocked) DashboardAlert else DashboardForest,
+                modifier = Modifier.padding(2.dp)
             )
-
-            Text(
-                text = if (isBlocked) {
-                    block?.message.orEmpty()
-                } else {
-                    "Tus apps seleccionadas están disponibles. El bloqueo se activa según tu límite diario o tu horario de sueño."
-                },
-                color = DashboardText
-            )
-
-            if (isBlocked && block != null) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = "Se desbloquea a las ${formatTime(block.unlockTime)}",
+                    text = if (isBlocked) {
+                        block?.reason?.let(::blockReasonTitle) ?: "Bloqueo activo"
+                    } else {
+                        "Todo en equilibrio"
+                    },
+                    color = DashboardText,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = if (isBlocked && block != null) {
+                        "Desbloqueo a las ${formatTime(block.unlockTime)}"
+                    } else {
+                        "Tus apps seleccionadas están disponibles"
+                    },
                     color = DashboardMuted,
                     style = MaterialTheme.typography.bodySmall
                 )
@@ -202,22 +204,48 @@ private fun StatusCard(state: DashboardUiState) {
 }
 
 @Composable
-private fun UsageCard(state: DashboardUiState) {
-    val remaining = state.remainingSeconds
+private fun ShieldMark(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier.size(34.dp)) {
+        val shield = Path().apply {
+            moveTo(size.width * 0.5f, size.height * 0.06f)
+            lineTo(size.width * 0.88f, size.height * 0.2f)
+            lineTo(size.width * 0.83f, size.height * 0.59f)
+            quadraticTo(
+                size.width * 0.75f,
+                size.height * 0.82f,
+                size.width * 0.5f,
+                size.height * 0.96f
+            )
+            quadraticTo(
+                size.width * 0.25f,
+                size.height * 0.82f,
+                size.width * 0.17f,
+                size.height * 0.59f
+            )
+            lineTo(size.width * 0.12f, size.height * 0.2f)
+            close()
+        }
+        drawPath(shield, color = color.copy(alpha = 0.22f))
+        drawPath(shield, color = color, style = Stroke(width = 2.dp.toPx()))
+    }
+}
 
+@Composable
+private fun UsageCard(state: DashboardUiState) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = DashboardSlate),
-        shape = RoundedCornerShape(16.dp)
+        shape = RoundedCornerShape(18.dp)
     ) {
         Column(
             modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
-                "Tiempo de uso de hoy",
+                "Uso diario",
                 color = DashboardText,
-                style = MaterialTheme.typography.titleLarge
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
             )
 
             if (!state.hasUsageAccess) {
@@ -230,22 +258,21 @@ private fun UsageCard(state: DashboardUiState) {
                     "Aún no hay un perfil configurado.",
                     color = DashboardMuted
                 )
-            } else if (remaining != null) {
+            } else if (state.dailyUsageSeconds != null) {
                 Text(
-                    formatDuration(remaining),
-                    color = DashboardForest,
-                    style = MaterialTheme.typography.displaySmall
+                    formatDuration(state.dailyUsageSeconds),
+                    color = DashboardText,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold
                 )
-                Text("de tiempo disponible hoy", color = DashboardMuted)
-                LinearProgressIndicator(
-                    progress = { state.progress },
-                    modifier = Modifier.fillMaxWidth(),
-                    color = DashboardForest,
-                    trackColor = DashboardNavy
+                UsageBarChart(
+                    values = state.usageByAppSeconds,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(112.dp)
                 )
                 Text(
-                    "${formatDuration(state.dailyUsageSeconds ?: 0L)} usados de " +
-                            "${formatDuration(state.dailyLimitSeconds)}",
+                    "Tiempo de uso de las apps seleccionadas",
                     color = DashboardMuted,
                     style = MaterialTheme.typography.bodySmall
                 )
@@ -267,7 +294,12 @@ private fun RulesCard(state: DashboardUiState) {
             modifier = Modifier.padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text("Tus reglas", color = DashboardText, style = MaterialTheme.typography.titleLarge)
+            Text(
+                "Tus reglas",
+                color = DashboardText,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
             RuleRow("Límite diario", "${profile.dailyLimitMinutes} min")
             RuleRow(
                 "Modo sueño",
@@ -289,6 +321,32 @@ private fun RulesCard(state: DashboardUiState) {
                     Text("• $appName", color = DashboardMuted)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun UsageBarChart(values: List<Long>, modifier: Modifier = Modifier) {
+    val maxValue = values.maxOrNull()?.coerceAtLeast(1L) ?: 1L
+    Canvas(modifier = modifier) {
+        if (values.isEmpty()) return@Canvas
+
+        val gap = 6.dp.toPx()
+        val barWidth = ((size.width - gap * (values.size - 1)) / values.size)
+            .coerceAtLeast(2.dp.toPx())
+        val chartHeight = size.height - 18.dp.toPx()
+
+        values.forEachIndexed { index, value ->
+            val fraction = (value.toFloat() / maxValue).coerceIn(0.08f, 1f)
+            val left = index * (barWidth + gap)
+            val top = chartHeight * (1f - fraction)
+            drawRoundRect(
+                color = if (index % 3 == 1) DashboardMuted.copy(alpha = 0.42f)
+                else DashboardEmerald,
+                topLeft = androidx.compose.ui.geometry.Offset(left, top),
+                size = androidx.compose.ui.geometry.Size(barWidth, chartHeight - top),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(barWidth / 2)
+            )
         }
     }
 }

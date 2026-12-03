@@ -2,6 +2,7 @@ package com.example.nodistra.presentation.onboarding
 
 import android.app.TimePickerDialog
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -37,7 +39,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -45,11 +50,11 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import java.time.LocalTime
 import androidx.compose.foundation.layout.ColumnScope
 
-private val Navy = Color(0xFF172331)
-private val SlateGray = Color(0xFF354454)
-private val ForestGreen = Color(0xFF557A62)
+private val Navy = Color(0xFF0F141C)
+private val SlateGray = Color(0xFF222B36)
+private val ForestGreen = Color(0xFF2D6A4F)
 private val SoftWhite = Color(0xFFF2F4F2)
-private val MutedText = Color(0xFFC1C9CC)
+private val MutedText = Color(0xFF9AA7B2)
 
 @Composable
 fun OnboardingScreen(
@@ -103,11 +108,19 @@ fun OnboardingScreen(
                     .padding(horizontal = 24.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(
-                    text = "Paso ${state.currentStep + 1} de 3",
-                    color = MutedText,
-                    style = MaterialTheme.typography.labelLarge
-                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (state.currentStep == 0) {
+                        LeafMark()
+                    }
+                    Text(
+                        text = "Paso ${state.currentStep + 1} de 3",
+                        color = MutedText,
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
                 LinearProgressIndicator(
                     progress = { (state.currentStep + 1) / 3f },
                     modifier = Modifier.fillMaxWidth(),
@@ -191,9 +204,14 @@ private fun ColumnScope.ScheduleStep(
             .padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
-        Text("Configura tu descanso", color = SoftWhite, style = MaterialTheme.typography.headlineMedium)
         Text(
-            "Define tus horas de sueño y despertar. Durante ese horario, las apps seleccionadas podrán bloquearse.",
+            "Configura tu descanso",
+            color = SoftWhite,
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.SemiBold
+        )
+        Text(
+            "Establece tu horario de sueño para mantener tus límites alineados con tu rutina.",
             color = MutedText
         )
         TimeCard(
@@ -206,10 +224,25 @@ private fun ColumnScope.ScheduleStep(
             time = state.wakeTime,
             onTimeChange = onWakeTimeChange
         )
-        Text(
-            "WhatsApp se excluye de la lista de selección.",
-            color = ForestGreen,
-            style = MaterialTheme.typography.bodySmall
+    }
+}
+
+@Composable
+private fun LeafMark() {
+    Canvas(modifier = Modifier.size(18.dp)) {
+        val leafColor = ForestGreen
+        rotate(-35f) {
+            drawOval(
+                color = leafColor,
+                topLeft = androidx.compose.ui.geometry.Offset(size.width * 0.22f, size.height * 0.08f),
+                size = androidx.compose.ui.geometry.Size(size.width * 0.62f, size.height * 0.72f)
+            )
+        }
+        drawLine(
+            color = Navy,
+            start = androidx.compose.ui.geometry.Offset(size.width * 0.34f, size.height * 0.78f),
+            end = androidx.compose.ui.geometry.Offset(size.width * 0.72f, size.height * 0.35f),
+            strokeWidth = 1.2.dp.toPx()
         )
     }
 }
@@ -223,33 +256,48 @@ private fun TimeCard(
     val context = LocalContext.current
 
     Card(
+        modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = SlateGray),
-        shape = RoundedCornerShape(16.dp)
+        shape = RoundedCornerShape(20.dp),
+        onClick = {
+            TimePickerDialog(
+                context,
+                { _, hour, minute -> onTimeChange(LocalTime.of(hour, minute)) },
+                time.hour,
+                time.minute,
+                true
+            ).show()
+        }
     ) {
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(horizontal = 20.dp, vertical = 18.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(title, color = SoftWhite, style = MaterialTheme.typography.titleMedium)
-            Button(
-                onClick = {
-                    TimePickerDialog(
-                        context,
-                        { _, hour, minute -> onTimeChange(LocalTime.of(hour, minute)) },
-                        time.hour,
-                        time.minute,
-                        true
-                    ).show()
-                },
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = ForestGreen,
-                    contentColor = SoftWhite
-                )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Text(time.toString())
+                Text(
+                    title.uppercase(),
+                    color = MutedText,
+                    style = MaterialTheme.typography.labelMedium,
+                    letterSpacing = 1.sp
+                )
+                Text(
+                    time.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")),
+                    color = SoftWhite,
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Medium
+                )
             }
+            Text(
+                "CAMBIAR",
+                color = ForestGreen,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold
+            )
         }
     }
 }

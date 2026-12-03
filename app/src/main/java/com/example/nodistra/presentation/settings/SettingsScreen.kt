@@ -1,6 +1,8 @@
 package com.example.nodistra.presentation.settings
 
 import android.app.TimePickerDialog
+import android.widget.ImageView
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -8,12 +10,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
@@ -22,7 +23,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -34,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -43,11 +45,11 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import androidx.compose.foundation.layout.ColumnScope
 
-private val SettingsNavy = Color(0xFF172331)
-private val SettingsSlate = Color(0xFF354454)
-private val SettingsForest = Color(0xFF557A62)
+private val SettingsNavy = Color(0xFF0F141C)
+private val SettingsSlate = Color(0xFF222B36)
+private val SettingsForest = Color(0xFF2D6A4F)
 private val SettingsText = Color(0xFFF2F4F2)
-private val SettingsMuted = Color(0xFFC1C9CC)
+private val SettingsMuted = Color(0xFF9AA7B2)
 private val SettingsWarning = Color(0xFFD8B18A)
 
 @Composable
@@ -58,7 +60,7 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
     DisposableEffect(lifecycleOwner, viewModel) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                viewModel.load()
+                viewModel.refreshAccessibilityStatus()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -68,12 +70,7 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
     if (state.message != null) {
         AlertDialog(
             onDismissRequest = viewModel::clearMessage,
-            title = {
-                Text(
-                    if (state.messageIsError) "No se pudieron guardar los ajustes"
-                    else "NoDistra"
-                )
-            },
+            title = { Text("No se pudieron aplicar los ajustes") },
             text = { Text(state.message.orEmpty()) },
             confirmButton = {
                 TextButton(onClick = viewModel::clearMessage) {
@@ -143,23 +140,37 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
 
                 item {
                     SectionCard(title = "Límite diario") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            OutlinedButton(
+                                enabled = !state.isLocked && !state.isSaving,
+                                onClick = {
+                                    viewModel.setDailyLimitMinutes(state.dailyLimitMinutes - 5)
+                                }
+                            ) {
+                                Text("−", style = MaterialTheme.typography.titleLarge)
+                            }
+                            Text(
+                                formatMinutes(state.dailyLimitMinutes),
+                                modifier = Modifier.weight(1f),
+                                color = SettingsText,
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            OutlinedButton(
+                                enabled = !state.isLocked && !state.isSaving,
+                                onClick = {
+                                    viewModel.setDailyLimitMinutes(state.dailyLimitMinutes + 5)
+                                }
+                            ) {
+                                Text("+", style = MaterialTheme.typography.titleLarge)
+                            }
+                        }
                         Text(
-                            formatMinutes(state.dailyLimitMinutes),
-                            color = SettingsText,
-                            style = MaterialTheme.typography.headlineSmall
-                        )
-                        Slider(
-                            value = state.dailyLimitMinutes.toFloat(),
-                            onValueChange = { value ->
-                                val stepped = (value.toInt() / 5) * 5
-                                viewModel.setDailyLimitMinutes(stepped.coerceIn(5, 480))
-                            },
-                            valueRange = 5f..480f,
-                            steps = 94,
-                            enabled = !state.isLocked && !state.isSaving
-                        )
-                        Text(
-                            "Al llegar a este tiempo de uso, las apps seleccionadas se bloquean.",
+                            "Límite combinado para las aplicaciones seleccionadas.",
                             color = SettingsMuted,
                             style = MaterialTheme.typography.bodySmall
                         )
@@ -167,7 +178,7 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                 }
 
                 item {
-                    SectionCard(title = "Modo sueño") {
+                    SectionCard(title = "Horario de sueño") {
                         TimeSetting(
                             title = "Dormir",
                             time = state.sleepTime,
@@ -190,9 +201,9 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                 }
 
                 item {
-                    SectionCard(title = "Apps a limitar") {
+                    SectionCard(title = "Aplicaciones bloqueadas") {
                         Text(
-                            "Selecciona las aplicaciones que NoDistra debe supervisar.",
+                            "${state.selectedPackageNames.size} seleccionadas",
                             color = SettingsMuted,
                             style = MaterialTheme.typography.bodySmall
                         )
@@ -224,13 +235,27 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                                     onCheckedChange = { viewModel.toggleApp(app.packageName) },
                                     enabled = !state.isLocked && !state.isSaving
                                 )
+                                AndroidView(
+                                    modifier = Modifier
+                                        .padding(end = 12.dp)
+                                        .size(36.dp),
+                                    factory = { context ->
+                                        ImageView(context).apply {
+                                            scaleType = ImageView.ScaleType.FIT_CENTER
+                                            contentDescription = app.name
+                                        }
+                                    },
+                                    update = { imageView ->
+                                        imageView.setImageDrawable(
+                                            runCatching {
+                                                imageView.context.packageManager
+                                                    .getApplicationIcon(app.packageName)
+                                            }.getOrNull()
+                                        )
+                                    }
+                                )
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(app.name, color = SettingsText)
-                                    Text(
-                                        app.packageName,
-                                        color = SettingsMuted,
-                                        style = MaterialTheme.typography.bodySmall
-                                    )
                                 }
                             }
                         }
@@ -238,39 +263,50 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                 }
 
                 item {
-                    SectionCard(title = "Pausa de enfriamiento") {
-                        Text(
-                            state.profile?.let {
-                                formatDuration(it.coolingPauseDurationSeconds)
-                            } ?: "No configurada",
-                            color = SettingsText,
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                        Text(
-                            "La duración se conserva desde el perfil actual; esta pantalla no la modifica.",
-                            color = SettingsMuted,
-                            style = MaterialTheme.typography.bodySmall
-                        )
+                    SectionCard(title = "Permiso de Accesibilidad") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                if (state.isAccessibilityServiceEnabled) {
+                                    "Servicio de NoDistra"
+                                } else {
+                                    "Activa el servicio de NoDistra"
+                                },
+                                color = SettingsText,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Surface(
+                                color = if (state.isAccessibilityServiceEnabled) {
+                                    SettingsForest.copy(alpha = 0.3f)
+                                } else {
+                                    SettingsMuted.copy(alpha = 0.15f)
+                                },
+                                shape = RoundedCornerShape(50)
+                            ) {
+                                Text(
+                                    if (state.isAccessibilityServiceEnabled) "✓ Permitido" else "Pendiente",
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    color = if (state.isAccessibilityServiceEnabled) {
+                                        Color(0xFF82C995)
+                                    } else {
+                                        SettingsMuted
+                                    },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
+                        if (!state.isAccessibilityServiceEnabled) {
+                            OutlinedButton(onClick = viewModel::openAccessibilitySettings) {
+                                Text("Abrir ajustes de accesibilidad")
+                            }
+                        }
                     }
                 }
 
-                item {
-                    Button(
-                        onClick = viewModel::save,
-                        enabled = !state.isLocked &&
-                                !state.isSaving &&
-                                state.profile != null,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 8.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = SettingsForest,
-                            contentColor = SettingsText
-                        )
-                    ) {
-                        Text(if (state.isSaving) "Guardando…" else "Guardar cambios")
-                    }
-                }
             }
         }
     }
@@ -324,6 +360,7 @@ private fun TimeSetting(
                     true
                 ).show()
             }
+
         ) {
             Text(time.toString())
         }
@@ -341,18 +378,6 @@ private fun formatMinutes(minutes: Int): String {
         }
     }
     return "$minutes min"
-}
-
-private fun formatDuration(seconds: Long): String {
-    val minutes = seconds / 60
-    val hours = minutes / 60
-    val remainingMinutes = minutes % 60
-
-    return if (hours > 0) {
-        if (remainingMinutes == 0L) "$hours h" else "$hours h $remainingMinutes min"
-    } else {
-        "$minutes min"
-    }
 }
 
 private fun formatTime(instant: Instant): String =

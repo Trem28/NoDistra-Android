@@ -153,7 +153,13 @@ class UsageStatsHelper(context: Context) {
 
         return stats
             .asSequence()
-            .filter { it.packageName in selectedPackageNames }
+            .filter {
+                it.packageName in selectedPackageNames &&
+                    ThirdPartyAppFilter.isThirdParty(
+                        appContext.packageManager,
+                        it.packageName
+                    )
+            }
             .groupBy(UsageStats::getPackageName)
             .mapValues { (_, packageStats) ->
                 packageStats.sumOf(UsageStats::getTotalTimeInForeground)

@@ -29,8 +29,8 @@ import kotlinx.coroutines.delay
 import java.time.Duration
 import java.time.Instant
 
-private val ShieldNavy = Color(0xFF172331)
-private val ShieldForest = Color(0xFF557A62)
+private val ShieldNavy = Color(0xFF0F141C)
+private val ShieldForest = Color(0xFF2D6A4F)
 private val ShieldText = Color(0xFFF2F4F2)
 private val ShieldMuted = Color(0xFFC1C9CC)
 

@@ -1,9 +1,13 @@
 package com.example.nodistra.presentation.navigation
 
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -12,7 +16,10 @@ import androidx.compose.ui.Modifier
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import androidx.compose.foundation.layout.padding
+
+private val NavigationNavy = Color(0xFF0F141C)
+private val NavigationForest = Color(0xFF2D6A4F)
+private val NavigationMuted = Color(0xFF8995A2)
 
 @Composable
 fun MainScreen() {
@@ -22,7 +29,12 @@ fun MainScreen() {
 
     Scaffold(
         bottomBar = {
-            NavigationBar {
+            NavigationBar(
+                containerColor = NavigationNavy,
+                contentColor = NavigationForest,
+                tonalElevation = 0.dp,
+                windowInsets = NavigationBarDefaults.windowInsets
+            ) {
                 mainDestinations.forEach { destination ->
                     NavigationBarItem(
                         selected = currentRoute == destination.route,
@@ -38,15 +50,23 @@ fun MainScreen() {
                         icon = {
                             Icon(
                                 imageVector = destination.icon,
-                                contentDescription = destination.label
+                                contentDescription = destination.label,
+                                modifier = Modifier.padding(bottom = 2.dp)
                             )
                         },
-                        label = { Text(destination.label) }
+                        label = { Text(destination.label) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = NavigationForest,
+                            selectedTextColor = NavigationForest,
+                            indicatorColor = Color.Transparent,
+                            unselectedIconColor = NavigationMuted,
+                            unselectedTextColor = NavigationMuted
+                        )
                     )
                 }
             }
         },
-        containerColor = MaterialTheme.colorScheme.background
+        containerColor = NavigationNavy
     ) { innerPadding ->
         NavGraph(
             navController = navController,

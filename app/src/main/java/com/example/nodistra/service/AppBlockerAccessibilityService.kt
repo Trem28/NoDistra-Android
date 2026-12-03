@@ -1,7 +1,6 @@
 package com.example.nodistra.service
 
 import android.accessibilityservice.AccessibilityService
-import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.pm.PackageManager
 import android.graphics.PixelFormat
 import android.os.Build
@@ -16,6 +15,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import com.example.nodistra.data.local.StorageManager
+import com.example.nodistra.data.service.ThirdPartyAppFilter
 import com.example.nodistra.data.service.UsageStatsHelper
 import com.example.nodistra.domain.engine.BlockEngine
 import com.example.nodistra.domain.model.BlockState
@@ -64,13 +64,6 @@ class AppBlockerAccessibilityService :
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
 
         windowManager = getSystemService(WindowManager::class.java)
-        serviceInfo = serviceInfo.apply {
-            eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
-            feedbackType = AccessibilityServiceInfo.FEEDBACK_GENERIC
-            notificationTimeout = 100
-            flags = 0
-        }
-
         StorageManager.initialize(applicationContext)
     }
 
@@ -115,6 +108,7 @@ class AppBlockerAccessibilityService :
 
                     if (
                         packageName in profile.selectedPackageNames &&
+                        ThirdPartyAppFilter.isThirdParty(packageManager, packageName) &&
                         blockState != null &&
                         blockState.isActive &&
                         blockState.unlockTime.isAfter(now)

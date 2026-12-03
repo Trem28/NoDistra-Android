@@ -18,7 +18,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -30,17 +29,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 
 
-private val ReportNavy = Color(0xFF172331)
-private val ReportSlate = Color(0xFF354454)
-private val ReportForest = Color(0xFF557A62)
+private val ReportNavy = Color(0xFF0F141C)
+private val ReportSlate = Color(0xFF222B36)
+private val ReportForest = Color(0xFF2D6A4F)
 private val ReportText = Color(0xFFF2F4F2)
-private val ReportMuted = Color(0xFFC1C9CC)
+private val ReportMuted = Color(0xFF9AA7B2)
 
 @Composable
 fun WeeklyReportScreen(viewModel: WeeklyReportViewModel) {
@@ -121,34 +121,26 @@ fun WeeklyReportScreen(viewModel: WeeklyReportViewModel) {
                     )
                 }
             } else {
-                ReportCard(title = "Uso total de la semana") {
-                    Text(
-                        formatDuration(state.totalUsageSeconds),
-                        color = ReportForest,
-                        style = MaterialTheme.typography.displaySmall
-                    )
-                    Text(
-                        "Meta semanal: ${formatDuration(state.weeklyGoalSeconds)}",
-                        color = ReportMuted
-                    )
-                    LinearProgressIndicator(
-                        progress = { state.weeklyProgress },
-                        modifier = Modifier.fillMaxWidth(),
-                        color = ReportForest,
-                        trackColor = ReportNavy
-                    )
-                    Text(
-                        "Margen restante frente a la meta: " +
-                                formatDuration(state.remainingWeeklyBudgetSeconds),
-                        color = ReportMuted,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-
-                ReportCard(title = "Uso diario") {
+                ReportCard(title = "Esta semana") {
                     WeeklyUsageChart(
                         days = state.days,
                         maxDailyUsageSeconds = state.maximumDailyUsageSeconds
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    SummaryCard(
+                        title = "Uso de apps",
+                        value = formatDuration(state.totalUsageSeconds),
+                        modifier = Modifier.weight(1f)
+                    )
+                    SummaryCard(
+                        title = "Meta restante",
+                        value = formatDuration(state.remainingWeeklyBudgetSeconds),
+                        modifier = Modifier.weight(1f)
                     )
                 }
 
@@ -176,11 +168,6 @@ fun WeeklyReportScreen(viewModel: WeeklyReportViewModel) {
                     }
                 }
 
-                Text(
-                    "El margen restante es la diferencia respecto a tu meta; no es una medición de tiempo ahorrado.",
-                    color = ReportMuted,
-                    style = MaterialTheme.typography.bodySmall
-                )
             }
         }
     }
@@ -191,19 +178,23 @@ private fun WeeklyUsageChart(
     days: List<WeeklyUsageDay>,
     maxDailyUsageSeconds: Long
 ) {
-    if (days.isEmpty()) {
-        Text("No hay datos semanales disponibles.", color = ReportMuted)
-        return
-    }
-
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(150.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            .height(182.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
         verticalAlignment = Alignment.Bottom
     ) {
-        days.forEach { day ->
+        val chartDays = if (days.size == 7) days else emptyList()
+        if (chartDays.isEmpty()) {
+            Text(
+                "Aún no hay datos semanales disponibles.",
+                color = ReportMuted,
+                modifier = Modifier.align(Alignment.CenterVertically)
+            )
+        }
+
+        chartDays.forEach { day ->
             val fraction = if (maxDailyUsageSeconds <= 0L) {
                 0f
             } else {
@@ -225,26 +216,55 @@ private fun WeeklyUsageChart(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(100.dp)
-                        .padding(vertical = 4.dp)
-                        .background(ReportNavy, RoundedCornerShape(6.dp)),
+                        .height(126.dp)
+                        .padding(vertical = 6.dp)
+                        .background(ReportNavy, RoundedCornerShape(7.dp)),
                     contentAlignment = Alignment.BottomCenter
                 ) {
-                    if (fraction > 0f) {
+                    if (day.usageSeconds > 0L) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .fillMaxHeight(fraction)
-                                .background(ReportForest, RoundedCornerShape(6.dp))
+                                .fillMaxHeight(fraction.coerceAtLeast(0.06f))
+                                .background(ReportForest, RoundedCornerShape(7.dp))
                         )
                     }
                 }
                 Text(
                     day.dayLabel,
-                    color = ReportText,
-                    style = MaterialTheme.typography.labelSmall
+                    color = ReportMuted,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Medium
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun SummaryCard(
+    title: String,
+    value: String,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier,
+        colors = CardDefaults.cardColors(containerColor = ReportSlate),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(title, color = ReportMuted, style = MaterialTheme.typography.labelMedium)
+            Text(
+                value,
+                color = ReportText,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold
+            )
         }
     }
 }
