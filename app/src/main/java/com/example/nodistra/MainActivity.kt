@@ -2,6 +2,7 @@ package com.example.nodistra
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Arrangement
@@ -21,6 +22,8 @@ import com.example.nodistra.presentation.onboarding.OnboardingScreen
 import com.example.nodistra.presentation.onboarding.OnboardingViewModel
 import com.example.nodistra.ui.theme.NoDistraTheme
 import androidx.lifecycle.viewmodel.compose.viewModel
+import android.os.Build
+import android.graphics.Color as AndroidColor
 
 class MainActivity : ComponentActivity() {
 
@@ -29,7 +32,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+        }
 
         setContent {
             NoDistraTheme {

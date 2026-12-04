@@ -10,6 +10,7 @@ import com.example.nodistra.data.service.UsageStatsHelper
 import com.example.nodistra.domain.model.UserProfile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -64,22 +65,19 @@ class WeeklyReportViewModel(application: Application) : AndroidViewModel(applica
     private val appContext = application.applicationContext
     private val usageStatsHelper by lazy { UsageStatsHelper(appContext) }
 
-    private val _uiState = MutableStateFlow(WeeklyReportUiState())
+    private val _uiState = MutableStateFlow(WeeklyReportUiState(isLoading = true))
     val uiState: StateFlow<WeeklyReportUiState> = _uiState.asStateFlow()
+    private var reloadJob: Job? = null
 
     init {
         StorageManager.initialize(appContext)
-        reload()
     }
 
     fun reload() {
-        if (_uiState.value.isLoading) return
+        if (reloadJob?.isActive == true) return
+        _uiState.update { it.copy(isLoading = true, errorMessage = null) }
 
-        viewModelScope.launch {
-            _uiState.update {
-                it.copy(isLoading = true, errorMessage = null)
-            }
-
+        reloadJob = viewModelScope.launch {
             try {
                 val result = withContext(Dispatchers.IO) {
                     val profile = StorageManager.shared.loadUserProfile()

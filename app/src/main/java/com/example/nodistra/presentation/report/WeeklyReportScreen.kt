@@ -93,11 +93,9 @@ fun WeeklyReportScreen(viewModel: WeeklyReportViewModel) {
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            if (state.isLoading) {
+            if (state.isLoading && state.profile == null && !state.hasUsageAccess) {
                 Text("Cargando reporte…", color = ReportMuted)
-            }
-
-            if (!state.hasUsageAccess) {
+            } else if (!state.hasUsageAccess) {
                 ReportCard(title = "Acceso de uso necesario") {
                     Text(
                         "Habilita el acceso a datos de uso en Ajustes para consultar la actividad de las apps seleccionadas.",

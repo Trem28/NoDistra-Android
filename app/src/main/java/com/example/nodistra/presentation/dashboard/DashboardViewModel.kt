@@ -1,21 +1,18 @@
 package com.example.nodistra.presentation.dashboard
 
-import android.app.AppOpsManager
 import android.app.Application
-import android.app.usage.UsageStatsManager
 import android.content.Intent
-import android.os.Process
 import android.provider.Settings
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.nodistra.data.local.StorageManager
 import com.example.nodistra.data.service.AccessibilityServiceStatus
+import com.example.nodistra.data.service.UsageStatsHelper
 import com.example.nodistra.domain.engine.BlockEngine
 import com.example.nodistra.domain.model.BlockState
 import com.example.nodistra.domain.model.UserProfile
 import com.example.nodistra.service.AppBlockerAccessibilityService
 import java.time.Instant
-import java.util.Calendar
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -85,28 +82,26 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
 
             try {
                 val result = withContext(Dispatchers.IO) {
-                    BlockEngine.reevaluate()
-
                     val storage = StorageManager.shared
                     val profile = storage.loadUserProfile()
-                    val blockState = storage.loadBlockState()
-                    val usageAccess = hasUsageAccess()
-                    val usageSeconds = if (usageAccess && profile != null) {
-                        queryDailyUsageSeconds(profile)
+                    val usageHelper = UsageStatsHelper(appContext)
+                    val usageAccess = usageHelper.hasUsageAccess()
+                    val usage = if (usageAccess && profile != null) {
+                        usageHelper.getDailyUsage(profile)
                     } else {
                         null
                     }
-                    val usageByApp = if (usageAccess && profile != null) {
-                        queryUsageByAppSeconds(profile)
-                    } else {
-                        emptyList()
-                    }
+                    BlockEngine.reevaluate(usedSecondsToday = usage?.totalSeconds)
+                    val blockState = storage.loadBlockState()
 
                     DashboardData(
                         profile = profile,
                         blockState = blockState,
-                        dailyUsageSeconds = usageSeconds,
-                        usageByAppSeconds = usageByApp,
+                        dailyUsageSeconds = usage?.totalSeconds,
+                        usageByAppSeconds = usage?.apps
+                            ?.take(MAX_CHART_BARS)
+                            ?.map { it.durationSeconds }
+                            .orEmpty(),
                         restrictedApps = profile?.selectedPackageNames
                             ?.sorted()
                             ?.map(::getApplicationLabel)
@@ -151,58 +146,6 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun clearError() {
         _uiState.update { it.copy(errorMessage = null) }
-    }
-
-    private fun hasUsageAccess(): Boolean {
-        val appOpsManager = appContext.getSystemService(AppOpsManager::class.java)
-            ?: return false
-
-        return appOpsManager.checkOpNoThrow(
-            AppOpsManager.OPSTR_GET_USAGE_STATS,
-            Process.myUid(),
-            appContext.packageName
-        ) == AppOpsManager.MODE_ALLOWED
-    }
-
-    private fun queryDailyUsageSeconds(profile: UserProfile): Long {
-        val usageStatsManager =
-            appContext.getSystemService(UsageStatsManager::class.java) ?: return 0L
-
-        val startOfDay = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
-
-        val end = System.currentTimeMillis()
-        val usageByPackage = usageStatsManager.queryAndAggregateUsageStats(startOfDay, end)
-
-        return profile.selectedPackageNames.sumOf { packageName ->
-            usageByPackage[packageName]?.totalTimeInForeground ?: 0L
-        } / 1_000L
-    }
-
-    private fun queryUsageByAppSeconds(profile: UserProfile): List<Long> {
-        val usageStatsManager =
-            appContext.getSystemService(UsageStatsManager::class.java) ?: return emptyList()
-
-        val startOfDay = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
-        val now = System.currentTimeMillis()
-        val usageByPackage = usageStatsManager.queryAndAggregateUsageStats(startOfDay, now)
-        return profile.selectedPackageNames
-            .mapNotNull { packageName ->
-                usageByPackage[packageName]?.totalTimeInForeground
-            }
-            .filter { it > 0L }
-            .sortedDescending()
-            .take(MAX_CHART_BARS)
-            .map { it / 1_000L }
     }
 
     private fun getApplicationLabel(packageName: String): String {

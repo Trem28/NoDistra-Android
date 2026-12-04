@@ -9,6 +9,7 @@ import com.example.nodistra.data.local.StorageManager
 import com.example.nodistra.data.service.AccessibilityServiceStatus
 import com.example.nodistra.data.service.InstalledAppCatalog
 import com.example.nodistra.data.service.PackageChangeMonitor
+import com.example.nodistra.data.service.UsageStatsHelper
 import com.example.nodistra.domain.engine.BlockEngine
 import com.example.nodistra.domain.model.UserProfile
 import com.example.nodistra.domain.usecase.MonitoringScheduler
@@ -60,6 +61,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     private var autosaveJob: Job? = null
     private var loadJob: Job? = null
     private var appsLoadJob: Job? = null
+    private var lockExpiryJob: Job? = null
     private val saveMutex = Mutex()
     private val packageChangeMonitor = PackageChangeMonitor(appContext) {
         refreshApps()
@@ -122,6 +124,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                         messageIsError = result.profile == null
                     )
                 }
+                updateBlockLock(result.blockState)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -142,6 +145,62 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         _uiState.update { current ->
             if (current.isAccessibilityServiceEnabled == enabled) current
             else current.copy(isAccessibilityServiceEnabled = enabled)
+        }
+    }
+
+    fun refreshBlockLock() {
+        viewModelScope.launch {
+            try {
+                val blockState = withContext(Dispatchers.IO) {
+                    val storage = StorageManager.shared
+                    val profile = storage.loadUserProfile()
+                    if (profile != null) {
+                        val usageHelper = UsageStatsHelper(appContext)
+                        val usedSecondsToday = if (usageHelper.hasUsageAccess()) {
+                            usageHelper.getDailyUsage(profile).totalSeconds
+                        } else {
+                            null
+                        }
+                        BlockEngine.reevaluate(
+                            now = Instant.now(),
+                            usedSecondsToday = usedSecondsToday
+                        )
+                    }
+                    storage.loadBlockState()
+                }
+                updateBlockLock(blockState)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                showMessage(
+                    error.localizedMessage ?: "No se pudo actualizar el estado del bloqueo.",
+                    isError = true
+                )
+            }
+        }
+    }
+
+    private fun updateBlockLock(blockState: com.example.nodistra.domain.model.BlockState?) {
+        val now = Instant.now()
+        val activeBlock = blockState?.takeIf {
+            it.isActive && it.unlockTime.isAfter(now)
+        }
+
+        _uiState.update {
+            it.copy(
+                isLocked = activeBlock != null,
+                unlockTime = activeBlock?.unlockTime
+            )
+        }
+
+        lockExpiryJob?.cancel()
+        if (activeBlock != null) {
+            val delayMillis = (activeBlock.unlockTime.toEpochMilli() - now.toEpochMilli())
+                .coerceAtLeast(0L)
+            lockExpiryJob = viewModelScope.launch {
+                delay(delayMillis)
+                refreshBlockLock()
+            }
         }
     }
 

@@ -62,6 +62,7 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
             if (event == Lifecycle.Event.ON_RESUME) {
                 viewModel.refreshAccessibilityStatus()
                 viewModel.refreshApps()
+                viewModel.refreshBlockLock()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)

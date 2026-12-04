@@ -6,7 +6,6 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
-import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -17,13 +16,12 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.example.nodistra.MainActivity
 import com.example.nodistra.data.local.StorageManager
-import com.example.nodistra.data.service.MonitorableAppFilter
+import com.example.nodistra.data.service.UsageStatsHelper
 import com.example.nodistra.domain.engine.BlockEngine
 import com.example.nodistra.domain.model.BlockReason
 import com.example.nodistra.domain.model.BlockState
 import kotlinx.coroutines.CancellationException
 import java.time.Instant
-import java.util.Calendar
 
 class BlockSchedulerWorker(
     appContext: Context,
@@ -40,7 +38,7 @@ class BlockSchedulerWorker(
             val wasBlocked = storage.loadBlockState().isActiveAt(now)
 
             val usedSecondsToday = if (hasUsageAccess()) {
-                getSelectedAppsUsageToday(profile.selectedPackageNames, now)
+                UsageStatsHelper(applicationContext).getDailyUsage(profile).totalSeconds
             } else {
                 null
             }
@@ -74,38 +72,6 @@ class BlockSchedulerWorker(
             Process.myUid(),
             applicationContext.packageName
         ) == AppOpsManager.MODE_ALLOWED
-    }
-
-    private fun getSelectedAppsUsageToday(
-        selectedPackageNames: Set<String>,
-        now: Instant
-    ): Long {
-        if (selectedPackageNames.isEmpty()) return 0L
-
-        val usageStatsManager =
-            applicationContext.getSystemService(UsageStatsManager::class.java)
-                ?: throw IllegalStateException("UsageStatsManager no está disponible.")
-
-        val startOfDay = Calendar.getInstance().apply {
-            timeInMillis = now.toEpochMilli()
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
-
-        val usageByPackage = usageStatsManager.queryAndAggregateUsageStats(
-            startOfDay,
-            now.toEpochMilli()
-        )
-
-        return selectedPackageNames
-            .filter { packageName ->
-                MonitorableAppFilter.isMonitorable(applicationContext.packageManager, packageName)
-            }
-            .sumOf { packageName ->
-                usageByPackage[packageName]?.totalTimeInForeground ?: 0L
-            } / 1_000L
     }
 
     private fun showBlockNotification(blockState: BlockState?) {

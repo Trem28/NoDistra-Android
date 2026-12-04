@@ -1,11 +1,12 @@
 package com.example.nodistra.data.service
 
 import android.app.AppOpsManager
-import android.app.usage.UsageStats
 import android.app.usage.UsageStatsManager
+import android.app.usage.UsageEvents
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.drawable.Drawable
+import android.os.Build
 import android.os.Process
 import com.example.nodistra.domain.model.UserProfile
 import java.time.LocalDate
@@ -145,26 +146,52 @@ class UsageStatsHelper(context: Context) {
             add(Calendar.DAY_OF_MONTH, 1)
         }
 
-        val stats = usageStatsManager.queryUsageStats(
-            UsageStatsManager.INTERVAL_DAILY,
-            startCalendar.timeInMillis,
-            endCalendar.timeInMillis
-        ).orEmpty()
+        val startMillis = startCalendar.timeInMillis
+        val endMillis = minOf(endCalendar.timeInMillis, System.currentTimeMillis())
+        if (endMillis <= startMillis) return emptyMap()
 
-        return stats
-            .asSequence()
-            .filter {
-                it.packageName in selectedPackageNames &&
-                    MonitorableAppFilter.isMonitorable(
-                        appContext.packageManager,
-                        it.packageName
-                    )
+        val eventsStartMillis = (startMillis - MILLIS_PER_DAY).coerceAtLeast(0L)
+        val events = usageStatsManager.queryEvents(eventsStartMillis, endMillis)
+            ?: return emptyMap()
+        val relevantEvents = mutableListOf<UsageEventSample>()
+        val event = UsageEvents.Event()
+
+        while (events.hasNextEvent()) {
+            events.getNextEvent(event)
+            val packageName = event.packageName ?: continue
+            if (
+                packageName !in selectedPackageNames ||
+                !MonitorableAppFilter.isMonitorable(appContext.packageManager, packageName)
+            ) {
+                continue
             }
-            .groupBy(UsageStats::getPackageName)
-            .mapValues { (_, packageStats) ->
-                packageStats.sumOf(UsageStats::getTotalTimeInForeground)
+
+            val isForegroundEvent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                event.eventType == UsageEvents.Event.ACTIVITY_RESUMED
+            } else {
+                event.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND
             }
-            .filterValues { it > 0L }
+            val isBackgroundEvent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                event.eventType == UsageEvents.Event.ACTIVITY_PAUSED ||
+                        event.eventType == UsageEvents.Event.ACTIVITY_STOPPED
+            } else {
+                event.eventType == UsageEvents.Event.MOVE_TO_BACKGROUND
+            }
+
+            if (isForegroundEvent || isBackgroundEvent) {
+                relevantEvents += UsageEventSample(
+                    packageName = packageName,
+                    timestampMillis = event.timeStamp,
+                    isForeground = isForegroundEvent
+                )
+            }
+        }
+
+        return UsageEventAggregator.aggregate(
+            events = relevantEvents,
+            periodStartMillis = startMillis,
+            periodEndMillis = endMillis
+        )
     }
 
     private fun toAppUsageList(
@@ -199,5 +226,6 @@ class UsageStatsHelper(context: Context) {
 
     private companion object {
         const val MILLIS_PER_SECOND = 1_000L
+        const val MILLIS_PER_DAY = 24 * 60 * 60 * 1_000L
     }
 }
