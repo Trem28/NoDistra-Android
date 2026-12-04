@@ -31,7 +31,7 @@ data class UsageSummary(
     val totalSeconds: Long = 0,
     val days: List<DayUsage> = emptyList(),
     val apps: List<AppUsage> = emptyList(),
-    val limitMinutes: Int? = null
+    val plannedUsageMinutes: Int? = null
 )
 
 class UsageAccessNotGrantedException :
@@ -74,7 +74,7 @@ class UsageStatsHelper(context: Context) {
                 )
             ),
             apps = toAppUsageList(usageByPackage),
-            limitMinutes = profile.dailyLimitMinutes
+            plannedUsageMinutes = profile.plannedDistractingUsageMinutes
         )
     }
 
@@ -115,7 +115,7 @@ class UsageStatsHelper(context: Context) {
             totalSeconds = totalMillis / MILLIS_PER_SECOND,
             days = dailyUsage,
             apps = toAppUsageList(weeklyUsageByPackage),
-            limitMinutes = profile.dailyLimitMinutes
+            plannedUsageMinutes = profile.plannedDistractingUsageMinutes
         )
     }
 
@@ -155,7 +155,7 @@ class UsageStatsHelper(context: Context) {
             .asSequence()
             .filter {
                 it.packageName in selectedPackageNames &&
-                    ThirdPartyAppFilter.isThirdParty(
+                    MonitorableAppFilter.isMonitorable(
                         appContext.packageManager,
                         it.packageName
                     )

@@ -42,16 +42,16 @@ data class WeeklyReportUiState(
     val totalUsageSeconds: Long
         get() = days.sumOf { it.usageSeconds }
 
-    val weeklyGoalSeconds: Long
-        get() = (profile?.dailyLimitMinutes ?: 0) * 60L * 7L
+    val weeklyPlannedUsageSeconds: Long
+        get() = (profile?.plannedDistractingUsageMinutes ?: 0) * 60L * 7L
 
     val remainingWeeklyBudgetSeconds: Long
-        get() = (weeklyGoalSeconds - totalUsageSeconds).coerceAtLeast(0L)
+        get() = (weeklyPlannedUsageSeconds - totalUsageSeconds).coerceAtLeast(0L)
 
     val weeklyProgress: Float
         get() {
-            if (weeklyGoalSeconds <= 0L) return 0f
-            return (totalUsageSeconds.toFloat() / weeklyGoalSeconds)
+            if (weeklyPlannedUsageSeconds <= 0L) return 0f
+            return (totalUsageSeconds.toFloat() / weeklyPlannedUsageSeconds)
                 .coerceIn(0f, 1f)
         }
 

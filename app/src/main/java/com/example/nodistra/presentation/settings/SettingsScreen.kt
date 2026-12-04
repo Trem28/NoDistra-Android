@@ -61,6 +61,7 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 viewModel.refreshAccessibilityStatus()
+                viewModel.refreshApps()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -139,7 +140,7 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                 }
 
                 item {
-                    SectionCard(title = "Límite diario") {
+                    SectionCard(title = "Tiempo estimado de uso") {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -148,13 +149,13 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                             OutlinedButton(
                                 enabled = !state.isLocked && !state.isSaving,
                                 onClick = {
-                                    viewModel.setDailyLimitMinutes(state.dailyLimitMinutes - 5)
+                                    viewModel.setPlannedUsageMinutes(state.plannedUsageMinutes - 5)
                                 }
                             ) {
                                 Text("−", style = MaterialTheme.typography.titleLarge)
                             }
                             Text(
-                                formatMinutes(state.dailyLimitMinutes),
+                                formatMinutes(state.plannedUsageMinutes),
                                 modifier = Modifier.weight(1f),
                                 color = SettingsText,
                                 style = MaterialTheme.typography.headlineSmall,
@@ -163,14 +164,14 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                             OutlinedButton(
                                 enabled = !state.isLocked && !state.isSaving,
                                 onClick = {
-                                    viewModel.setDailyLimitMinutes(state.dailyLimitMinutes + 5)
+                                    viewModel.setPlannedUsageMinutes(state.plannedUsageMinutes + 5)
                                 }
                             ) {
                                 Text("+", style = MaterialTheme.typography.titleLarge)
                             }
                         }
                         Text(
-                            "Límite combinado para las aplicaciones seleccionadas.",
+                            "Meta total compartida entre las apps seleccionadas y distribuida durante tus horas despierto, según tu horario de sueño.",
                             color = SettingsMuted,
                             style = MaterialTheme.typography.bodySmall
                         )
@@ -219,47 +220,73 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                         )
                     }
                 } else {
-                    items(state.apps, key = { it.packageName }) { app ->
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = SettingsSlate),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Checkbox(
-                                    checked = app.packageName in state.selectedPackageNames,
-                                    onCheckedChange = { viewModel.toggleApp(app.packageName) },
-                                    enabled = !state.isLocked && !state.isSaving
+                    state.apps
+                        .groupBy { it.categoryOrder to it.category }
+                        .toSortedMap(
+                            compareBy<Pair<Int, String>> { it.first }.thenBy { it.second }
+                        )
+                        .forEach { (categoryKey, apps) ->
+                            item(key = "app_category_${categoryKey.first}") {
+                                Text(
+                                    categoryKey.second,
+                                    modifier = Modifier.padding(
+                                        start = 4.dp,
+                                        top = 8.dp,
+                                        bottom = 2.dp
+                                    ),
+                                    color = SettingsMuted,
+                                    style = MaterialTheme.typography.labelLarge
                                 )
-                                AndroidView(
-                                    modifier = Modifier
-                                        .padding(end = 12.dp)
-                                        .size(36.dp),
-                                    factory = { context ->
-                                        ImageView(context).apply {
-                                            scaleType = ImageView.ScaleType.FIT_CENTER
-                                            contentDescription = app.name
+                            }
+                            items(apps, key = { it.packageName }) { app ->
+                                Card(
+                                    colors = CardDefaults.cardColors(containerColor = SettingsSlate),
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        AndroidView(
+                                            modifier = Modifier
+                                                .padding(end = 12.dp)
+                                                .size(36.dp),
+                                            factory = { context ->
+                                                ImageView(context).apply {
+                                                    scaleType = ImageView.ScaleType.FIT_CENTER
+                                                    contentDescription = app.name
+                                                }
+                                            },
+                                            update = { imageView ->
+                                                imageView.setImageDrawable(
+                                                    runCatching {
+                                                        imageView.context.packageManager
+                                                            .getApplicationIcon(app.packageName)
+                                                    }.getOrNull()
+                                                )
+                                            }
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(app.name, color = SettingsText)
+                                            if (app.recommended) {
+                                                Text(
+                                                    "Recomendada para limitar",
+                                                    color = SettingsForest,
+                                                    style = MaterialTheme.typography.labelSmall
+                                                )
+                                            }
                                         }
-                                    },
-                                    update = { imageView ->
-                                        imageView.setImageDrawable(
-                                            runCatching {
-                                                imageView.context.packageManager
-                                                    .getApplicationIcon(app.packageName)
-                                            }.getOrNull()
+                                        Checkbox(
+                                            checked = app.packageName in state.selectedPackageNames,
+                                            onCheckedChange = { viewModel.toggleApp(app.packageName) },
+                                            enabled = !state.isLocked && !state.isSaving
                                         )
                                     }
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(app.name, color = SettingsText)
                                 }
                             }
                         }
-                    }
                 }
 
                 item {

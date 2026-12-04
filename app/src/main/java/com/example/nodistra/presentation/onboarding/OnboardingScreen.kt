@@ -69,6 +69,7 @@ fun OnboardingScreen(
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 viewModel.refreshPermissions()
+                viewModel.refreshApps()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -137,13 +138,12 @@ fun OnboardingScreen(
                 )
                 1 -> LimitStep(
                     state = state,
-                    onLimitChange = viewModel::adjustDailyLimit
+                    onLimitChange = viewModel::adjustPlannedUsage
                 )
                 else -> AppSelectionStep(
                     state = state,
                     onToggleApp = viewModel::toggleApp,
                     onUsageSettings = viewModel::openUsageAccessSettings,
-                    onOverlaySettings = viewModel::openOverlaySettings,
                     onAccessibilitySettings = viewModel::openAccessibilitySettings
                 )
             }
@@ -314,9 +314,13 @@ private fun ColumnScope.LimitStep(
             .padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
-        Text("Tu límite diario", color = SoftWhite, style = MaterialTheme.typography.headlineMedium)
         Text(
-            "Elige cuántos minutos al día quieres permitir para las apps seleccionadas.",
+            "¿Cuánto tiempo planeas usar apps distractoras?",
+            color = SoftWhite,
+            style = MaterialTheme.typography.headlineMedium
+        )
+        Text(
+            "Indica tu tiempo total estimado al día. Se comparte entre las apps seleccionadas y se distribuye a lo largo de tus horas despierto, según el horario de sueño.",
             color = MutedText
         )
 
@@ -333,7 +337,7 @@ private fun ColumnScope.LimitStep(
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 Text(
-                    "${state.dailyLimitMinutes} min",
+                    formatPlannedUsage(state.plannedUsageMinutes),
                     color = ForestGreen,
                     style = MaterialTheme.typography.displaySmall
                 )
@@ -350,7 +354,17 @@ private fun ColumnScope.LimitStep(
                 }
             }
         }
-        Text("Puedes elegir entre 15 y 480 minutos.", color = MutedText)
+        Text("Puedes elegir entre 15 minutos y 8 horas.", color = MutedText)
+    }
+}
+
+private fun formatPlannedUsage(minutes: Int): String {
+    val hours = minutes / 60
+    val remainingMinutes = minutes % 60
+    return when {
+        hours == 0 -> "$remainingMinutes min"
+        remainingMinutes == 0 -> "$hours h"
+        else -> "$hours h $remainingMinutes min"
     }
 }
 
@@ -359,7 +373,6 @@ private fun ColumnScope.AppSelectionStep(
     state: OnboardingUiState,
     onToggleApp: (String) -> Unit,
     onUsageSettings: () -> Unit,
-    onOverlaySettings: () -> Unit,
     onAccessibilitySettings: () -> Unit
 ) {
     Column(
@@ -391,20 +404,50 @@ private fun ColumnScope.AppSelectionStep(
                 )
             } else {
                 LazyColumn(modifier = Modifier.heightIn(max = 260.dp)) {
-                    items(state.apps, key = { it.packageName }) { app ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Checkbox(
-                                checked = app.packageName in state.selectedPackageNames,
-                                onCheckedChange = { onToggleApp(app.packageName) }
-                            )
-                            Text(app.name, color = SoftWhite)
+                    state.apps
+                        .groupBy { it.categoryOrder to it.category }
+                        .toSortedMap(
+                            compareBy<Pair<Int, String>> { it.first }.thenBy { it.second }
+                        )
+                        .forEach { (categoryKey, apps) ->
+                            item(key = "category_${categoryKey.first}") {
+                                Text(
+                                    categoryKey.second,
+                                    modifier = Modifier.padding(
+                                        start = 16.dp,
+                                        top = 14.dp,
+                                        bottom = 6.dp
+                                    ),
+                                    color = MutedText,
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                            }
+                            items(apps, key = { it.packageName }) { app ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Checkbox(
+                                        checked = app.packageName in state.selectedPackageNames,
+                                        onCheckedChange = { onToggleApp(app.packageName) }
+                                    )
+                                    Text(
+                                        app.name,
+                                        modifier = Modifier.weight(1f),
+                                        color = SoftWhite
+                                    )
+                                    if (app.recommended) {
+                                        Text(
+                                            "Recomendada",
+                                            color = ForestGreen,
+                                            style = MaterialTheme.typography.labelSmall
+                                        )
+                                    }
+                                }
+                            }
                         }
-                    }
                 }
             }
         }
@@ -423,18 +466,6 @@ private fun ColumnScope.AppSelectionStep(
             granted = state.isAccessibilityServiceEnabled,
             buttonText = "Abrir ajustes de accesibilidad",
             onClick = onAccessibilitySettings
-        )
-        PermissionCard(
-            title = "Superposición de pantalla (opcional)",
-            granted = state.hasOverlayPermission,
-            buttonText = "Abrir ajustes de superposición",
-            onClick = onOverlaySettings
-        )
-
-        Text(
-            "La superposición no es necesaria para el overlay de accesibilidad que usa NoDistra actualmente.",
-            color = MutedText,
-            style = MaterialTheme.typography.bodySmall
         )
     }
 }

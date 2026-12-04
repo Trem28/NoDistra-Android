@@ -3,16 +3,17 @@ package com.example.nodistra.presentation.dashboard
 import android.app.AppOpsManager
 import android.app.Application
 import android.app.usage.UsageStatsManager
-import android.content.ComponentName
 import android.content.Intent
 import android.os.Process
 import android.provider.Settings
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.nodistra.data.local.StorageManager
+import com.example.nodistra.data.service.AccessibilityServiceStatus
 import com.example.nodistra.domain.engine.BlockEngine
 import com.example.nodistra.domain.model.BlockState
 import com.example.nodistra.domain.model.UserProfile
+import com.example.nodistra.service.AppBlockerAccessibilityService
 import java.time.Instant
 import java.util.Calendar
 import kotlinx.coroutines.CancellationException
@@ -42,19 +43,19 @@ data class DashboardUiState(
             it.isActive && it.unlockTime > Instant.now()
         } == true
 
-    val dailyLimitSeconds: Long
-        get() = (profile?.dailyLimitMinutes ?: 0) * 60L
+    val plannedUsageSeconds: Long
+        get() = (profile?.plannedDistractingUsageMinutes ?: 0) * 60L
 
     val remainingSeconds: Long?
         get() = dailyUsageSeconds?.let {
-            (dailyLimitSeconds - it).coerceAtLeast(0)
+            (plannedUsageSeconds - it).coerceAtLeast(0)
         }
 
     val progress: Float
         get() {
             val usage = dailyUsageSeconds ?: return 0f
-            if (dailyLimitSeconds <= 0) return 0f
-            return (usage.toFloat() / dailyLimitSeconds).coerceIn(0f, 1f)
+            if (plannedUsageSeconds <= 0) return 0f
+            return (usage.toFloat() / plannedUsageSeconds).coerceIn(0f, 1f)
         }
 }
 
@@ -215,18 +216,10 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     private fun isAccessibilityServiceEnabled(): Boolean {
-        val componentName = ComponentName(
+        return AccessibilityServiceStatus.isEnabled(
             appContext,
-            "com.example.nodistra.service.AppBlockerAccessibilityService"
-        ).flattenToString()
-
-        val enabledServices = Settings.Secure.getString(
-            appContext.contentResolver,
-            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
-        ).orEmpty()
-
-        return enabledServices.split(':')
-            .any { it.equals(componentName, ignoreCase = true) }
+            AppBlockerAccessibilityService::class.java
+        )
     }
 
     private fun openSettings(intent: Intent) {

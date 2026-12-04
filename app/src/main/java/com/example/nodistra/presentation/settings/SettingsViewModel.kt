@@ -1,17 +1,18 @@
 package com.example.nodistra.presentation.settings
 
 import android.app.Application
-import android.content.ComponentName
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.provider.Settings
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.nodistra.data.local.StorageManager
-import com.example.nodistra.data.service.ThirdPartyAppFilter
+import com.example.nodistra.data.service.AccessibilityServiceStatus
+import com.example.nodistra.data.service.InstalledAppCatalog
+import com.example.nodistra.data.service.PackageChangeMonitor
 import com.example.nodistra.domain.engine.BlockEngine
 import com.example.nodistra.domain.model.UserProfile
 import com.example.nodistra.domain.usecase.MonitoringScheduler
+import com.example.nodistra.service.AppBlockerAccessibilityService
 import java.time.Instant
 import java.time.LocalTime
 import kotlinx.coroutines.CancellationException
@@ -29,12 +30,15 @@ import kotlinx.coroutines.sync.withLock
 
 data class SettingsApp(
     val packageName: String,
-    val name: String
+    val name: String,
+    val category: String,
+    val categoryOrder: Int,
+    val recommended: Boolean
 )
 
 data class SettingsUiState(
     val profile: UserProfile? = null,
-    val dailyLimitMinutes: Int = 60,
+    val plannedUsageMinutes: Int = 60,
     val sleepTime: LocalTime = LocalTime.of(23, 0),
     val wakeTime: LocalTime = LocalTime.of(7, 0),
     val apps: List<SettingsApp> = emptyList(),
@@ -55,11 +59,21 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
     private var autosaveJob: Job? = null
     private var loadJob: Job? = null
+    private var appsLoadJob: Job? = null
     private val saveMutex = Mutex()
+    private val packageChangeMonitor = PackageChangeMonitor(appContext) {
+        refreshApps()
+    }
 
     init {
         StorageManager.initialize(appContext)
+        packageChangeMonitor.start()
         load()
+    }
+
+    override fun onCleared() {
+        packageChangeMonitor.stop()
+        super.onCleared()
     }
 
     fun load() {
@@ -84,8 +98,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 _uiState.update { current ->
                     current.copy(
                         profile = result.profile,
-                        dailyLimitMinutes =
-                            result.profile?.dailyLimitMinutes ?: current.dailyLimitMinutes,
+                        plannedUsageMinutes =
+                            result.profile?.plannedDistractingUsageMinutes
+                                ?: current.plannedUsageMinutes,
                         sleepTime = result.profile?.sleepTime ?: current.sleepTime,
                         wakeTime = result.profile?.wakeTime ?: current.wakeTime,
                         selectedPackageNames =
@@ -130,9 +145,18 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun setDailyLimitMinutes(minutes: Int) {
+    fun refreshApps() {
+        if (_uiState.value.isLoading) return
+        appsLoadJob?.cancel()
+        appsLoadJob = viewModelScope.launch(Dispatchers.IO) {
+            val apps = loadInstalledApps()
+            _uiState.update { it.copy(apps = apps) }
+        }
+    }
+
+    fun setPlannedUsageMinutes(minutes: Int) {
         _uiState.update {
-            it.copy(dailyLimitMinutes = minutes.coerceIn(5, 480))
+            it.copy(plannedUsageMinutes = minutes.coerceIn(15, 480))
         }
         scheduleAutosave()
     }
@@ -218,7 +242,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
                 val updated = UserProfile(
                     displayName = currentProfile.displayName,
-                    dailyLimitMinutes = currentState.dailyLimitMinutes,
+                    plannedDistractingUsageMinutes = currentState.plannedUsageMinutes,
                     sleepTime = currentState.sleepTime,
                     wakeTime = currentState.wakeTime,
                     coolingPauseDurationSeconds =
@@ -290,43 +314,22 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     }
 
     private fun loadInstalledApps(): List<SettingsApp> {
-        val launcherIntent = Intent(Intent.ACTION_MAIN).apply {
-            addCategory(Intent.CATEGORY_LAUNCHER)
-        }
-
-        return appContext.packageManager
-            .queryIntentActivities(launcherIntent, PackageManager.MATCH_DEFAULT_ONLY)
-            .mapNotNull { resolveInfo ->
-                val activityInfo = resolveInfo.activityInfo ?: return@mapNotNull null
-                val packageName = activityInfo.packageName
-                if (
-                    packageName == appContext.packageName ||
-                    !ThirdPartyAppFilter.isThirdParty(appContext.packageManager, packageName)
-                ) {
-                    return@mapNotNull null
-                }
-
+        return InstalledAppCatalog.load(appContext).map { installedApp ->
                 SettingsApp(
-                    packageName = packageName,
-                    name = resolveInfo.loadLabel(appContext.packageManager).toString()
+                    packageName = installedApp.packageName,
+                    name = installedApp.label,
+                    category = installedApp.category.label,
+                    categoryOrder = installedApp.category.order,
+                    recommended = installedApp.category.recommended
                 )
             }
-            .distinctBy { it.packageName }
-            .sortedBy { it.name.lowercase() }
     }
 
     private fun isAccessibilityServiceEnabled(): Boolean {
-        val componentName = ComponentName(
+        return AccessibilityServiceStatus.isEnabled(
             appContext,
-            "com.example.nodistra.service.AppBlockerAccessibilityService"
-        ).flattenToString()
-        val enabledServices = Settings.Secure.getString(
-            appContext.contentResolver,
-            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
-        ).orEmpty()
-
-        return enabledServices.split(':')
-            .any { it.equals(componentName, ignoreCase = true) }
+            AppBlockerAccessibilityService::class.java
+        )
     }
 
     private data class LoadResult(

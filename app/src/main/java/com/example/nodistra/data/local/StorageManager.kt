@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -18,6 +19,7 @@ import androidx.room.RoomDatabase
 import com.example.nodistra.domain.model.BlockReason
 import com.example.nodistra.domain.model.BlockState
 import com.example.nodistra.domain.model.UserProfile
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -30,12 +32,12 @@ private val Context.storageDataStore by preferencesDataStore(
     name = "nodistra_preferences"
 )
 
-sealed class StorageError(message: String) : Exception(message) {
-    data class encodingFailed(val detail: String) :
-        StorageError("No se pudo codificar el objeto a JSON: $detail")
+sealed class StorageError(message: String, cause: Throwable? = null) : Exception(message, cause) {
+    data class encodingFailed(val detail: String, val originalCause: Throwable? = null) :
+        StorageError("No se pudo codificar el objeto a JSON: $detail", originalCause)
 
-    data class decodingFailed(val detail: String) :
-        StorageError("No se pudo decodificar el objeto desde JSON: $detail")
+    data class decodingFailed(val detail: String, val originalCause: Throwable? = null) :
+        StorageError("No se pudo decodificar el objeto desde JSON: $detail", originalCause)
 
     object userDefaultsUnavailable :
         StorageError("El almacenamiento local no está disponible.")
@@ -46,11 +48,11 @@ sealed class StorageError(message: String) : Exception(message) {
     object blockStateNotFound :
         StorageError("No se encontró un estado de bloqueo guardado.")
 
-    object saveFailed :
-        StorageError("No se pudieron guardar los datos.")
+    class saveFailed(cause: Throwable) :
+        StorageError("No se pudieron guardar los datos.", cause)
 
-    object loadFailed :
-        StorageError("No se pudieron cargar los datos.")
+    class loadFailed(cause: Throwable) :
+        StorageError("No se pudieron cargar los datos.", cause)
 
     val errorDescription: String
         get() = message ?: "Error de almacenamiento."
@@ -60,7 +62,8 @@ sealed class StorageError(message: String) : Exception(message) {
 data class UserProfileEntity(
     @PrimaryKey val id: Int = 0,
     val displayName: String,
-    val dailyLimitMinutes: Int,
+    @ColumnInfo(name = "dailyLimitMinutes")
+    val plannedDistractingUsageMinutes: Int,
     val sleepTime: String,
     val wakeTime: String,
     val coolingPauseDurationSeconds: Long,
@@ -133,16 +136,21 @@ class StorageManager private constructor(context: Context) {
         queue.withLock {
             val entity = try {
                 profile.toEntity()
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Exception) {
                 throw StorageError.encodingFailed(
-                    error.localizedMessage ?: error.toString()
+                    error.localizedMessage ?: error.toString(),
+                    error
                 )
             }
 
             try {
                 database.userProfileDao().save(entity)
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Exception) {
-                throw StorageError.saveFailed
+                throw StorageError.saveFailed(error)
             }
         }
     }
@@ -150,15 +158,20 @@ class StorageManager private constructor(context: Context) {
     suspend fun loadUserProfile(): UserProfile? = queue.withLock {
         val entity = try {
             database.userProfileDao().load()
+        } catch (error: CancellationException) {
+            throw error
         } catch (error: Exception) {
-            throw StorageError.loadFailed
+            throw StorageError.loadFailed(error)
         } ?: return@withLock null
 
         try {
             entity.toModel()
+        } catch (error: CancellationException) {
+            throw error
         } catch (error: Exception) {
             throw StorageError.decodingFailed(
-                error.localizedMessage ?: error.toString()
+                error.localizedMessage ?: error.toString(),
+                error
             )
         }
     }
@@ -167,16 +180,21 @@ class StorageManager private constructor(context: Context) {
         queue.withLock {
             val entity = try {
                 state.toEntity()
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Exception) {
                 throw StorageError.encodingFailed(
-                    error.localizedMessage ?: error.toString()
+                    error.localizedMessage ?: error.toString(),
+                    error
                 )
             }
 
             try {
                 database.blockStateDao().save(entity)
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Exception) {
-                throw StorageError.saveFailed
+                throw StorageError.saveFailed(error)
             }
         }
     }
@@ -184,15 +202,20 @@ class StorageManager private constructor(context: Context) {
     suspend fun loadBlockState(): BlockState? = queue.withLock {
         val entity = try {
             database.blockStateDao().load()
+        } catch (error: CancellationException) {
+            throw error
         } catch (error: Exception) {
-            throw StorageError.loadFailed
+            throw StorageError.loadFailed(error)
         } ?: return@withLock null
 
         try {
             entity.toModel()
+        } catch (error: CancellationException) {
+            throw error
         } catch (error: Exception) {
             throw StorageError.decodingFailed(
-                error.localizedMessage ?: error.toString()
+                error.localizedMessage ?: error.toString(),
+                error
             )
         }
     }
@@ -200,8 +223,10 @@ class StorageManager private constructor(context: Context) {
     suspend fun isOnboardingCompleted(): Boolean = queue.withLock {
         try {
             sharedPreferences.data.first()[Keys.onboardingCompleted] ?: false
+        } catch (error: CancellationException) {
+            throw error
         } catch (error: Exception) {
-            throw StorageError.loadFailed
+            throw StorageError.loadFailed(error)
         }
     }
 
@@ -211,8 +236,10 @@ class StorageManager private constructor(context: Context) {
                 sharedPreferences.edit { preferences ->
                     preferences[Keys.onboardingCompleted] = completed
                 }
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Exception) {
-                throw StorageError.saveFailed
+                throw StorageError.saveFailed(error)
             }
         }
     }
@@ -224,8 +251,10 @@ class StorageManager private constructor(context: Context) {
                     preferences[Keys.lastSyncTimestamp] =
                         date.time / 1_000.0
                 }
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Exception) {
-                throw StorageError.saveFailed
+                throw StorageError.saveFailed(error)
             }
         }
     }
@@ -235,8 +264,10 @@ class StorageManager private constructor(context: Context) {
             val interval = sharedPreferences.data.first()[Keys.lastSyncTimestamp]
                 ?: return@withLock null
             Date((interval * 1_000).toLong())
+        } catch (error: CancellationException) {
+            throw error
         } catch (error: Exception) {
-            throw StorageError.loadFailed
+            throw StorageError.loadFailed(error)
         }
     }
 
@@ -246,8 +277,10 @@ class StorageManager private constructor(context: Context) {
                 sharedPreferences.edit { preferences ->
                     preferences[Keys.dailyLimitDay] = dayKey
                 }
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Exception) {
-                throw StorageError.saveFailed
+                throw StorageError.saveFailed(error)
             }
         }
     }
@@ -255,8 +288,10 @@ class StorageManager private constructor(context: Context) {
     suspend fun dailyLimitReachedDay(): String? = queue.withLock {
         try {
             sharedPreferences.data.first()[Keys.dailyLimitDay]
+        } catch (error: CancellationException) {
+            throw error
         } catch (error: Exception) {
-            throw StorageError.loadFailed
+            throw StorageError.loadFailed(error)
         }
     }
 
@@ -272,8 +307,10 @@ class StorageManager private constructor(context: Context) {
                     preferences.remove(Keys.lastSyncTimestamp)
                     preferences.remove(Keys.dailyLimitDay)
                 }
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Exception) {
-                throw StorageError.saveFailed
+                throw StorageError.saveFailed(error)
             }
         }
     }
@@ -285,7 +322,7 @@ class StorageManager private constructor(context: Context) {
 
         return UserProfileEntity(
             displayName = displayName,
-            dailyLimitMinutes = dailyLimitMinutes,
+            plannedDistractingUsageMinutes = plannedDistractingUsageMinutes,
             sleepTime = sleepTime.toString(),
             wakeTime = wakeTime.toString(),
             coolingPauseDurationSeconds = coolingPauseDurationSeconds,
@@ -303,7 +340,7 @@ class StorageManager private constructor(context: Context) {
 
         return UserProfile(
             displayName = displayName,
-            dailyLimitMinutes = dailyLimitMinutes,
+            plannedDistractingUsageMinutes = plannedDistractingUsageMinutes,
             sleepTime = LocalTime.parse(sleepTime),
             wakeTime = LocalTime.parse(wakeTime),
             coolingPauseDurationSeconds = coolingPauseDurationSeconds,

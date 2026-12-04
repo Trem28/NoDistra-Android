@@ -3,6 +3,7 @@ package com.example.nodistra.presentation.dashboard
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -32,9 +33,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -259,24 +262,95 @@ private fun UsageCard(state: DashboardUiState) {
                     color = DashboardMuted
                 )
             } else if (state.dailyUsageSeconds != null) {
-                Text(
-                    formatDuration(state.dailyUsageSeconds),
-                    color = DashboardText,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold
-                )
-                UsageBarChart(
-                    values = state.usageByAppSeconds,
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(112.dp)
-                )
-                Text(
-                    "Tiempo de uso de las apps seleccionadas",
-                    color = DashboardMuted,
-                    style = MaterialTheme.typography.bodySmall
-                )
+                        .padding(vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(20.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    UsageProgressRing(
+                        progress = state.progress,
+                        modifier = Modifier.size(144.dp)
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            "Usado hoy",
+                            color = DashboardMuted,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Text(
+                            formatDuration(state.dailyUsageSeconds),
+                            color = DashboardText,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            "Meta: ${formatDuration(state.plannedUsageSeconds)}",
+                            color = DashboardMuted,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        state.remainingSeconds?.let { remaining ->
+                            Text(
+                                "Restante: ${formatDuration(remaining)}",
+                                color = if (remaining == 0L) DashboardAlert else DashboardEmerald,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+                }
             }
+        }
+    }
+}
+
+@Composable
+private fun UsageProgressRing(progress: Float, modifier: Modifier = Modifier) {
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val strokeWidth = 12.dp.toPx()
+            val inset = strokeWidth / 2f
+            val arcSize = androidx.compose.ui.geometry.Size(
+                width = size.width - strokeWidth,
+                height = size.height - strokeWidth
+            )
+            val arcTopLeft = androidx.compose.ui.geometry.Offset(inset, inset)
+
+            drawArc(
+                color = DashboardMuted.copy(alpha = 0.2f),
+                startAngle = -90f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = arcTopLeft,
+                size = arcSize,
+                style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+            )
+            drawArc(
+                color = if (progress >= 1f) DashboardAlert else DashboardEmerald,
+                startAngle = -90f,
+                sweepAngle = 360f * progress.coerceIn(0f, 1f),
+                useCenter = false,
+                topLeft = arcTopLeft,
+                size = arcSize,
+                style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+            )
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                "${(progress.coerceIn(0f, 1f) * 100).toInt()}%",
+                color = DashboardText,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                "de la meta",
+                color = DashboardMuted,
+                style = MaterialTheme.typography.labelSmall
+            )
         }
     }
 }
@@ -300,7 +374,7 @@ private fun RulesCard(state: DashboardUiState) {
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold
             )
-            RuleRow("Límite diario", "${profile.dailyLimitMinutes} min")
+            RuleRow("Meta diaria de uso", "${profile.plannedDistractingUsageMinutes} min")
             RuleRow(
                 "Modo sueño",
                 "${profile.sleepTime} – ${profile.wakeTime}"
@@ -321,32 +395,6 @@ private fun RulesCard(state: DashboardUiState) {
                     Text("• $appName", color = DashboardMuted)
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun UsageBarChart(values: List<Long>, modifier: Modifier = Modifier) {
-    val maxValue = values.maxOrNull()?.coerceAtLeast(1L) ?: 1L
-    Canvas(modifier = modifier) {
-        if (values.isEmpty()) return@Canvas
-
-        val gap = 6.dp.toPx()
-        val barWidth = ((size.width - gap * (values.size - 1)) / values.size)
-            .coerceAtLeast(2.dp.toPx())
-        val chartHeight = size.height - 18.dp.toPx()
-
-        values.forEachIndexed { index, value ->
-            val fraction = (value.toFloat() / maxValue).coerceIn(0.08f, 1f)
-            val left = index * (barWidth + gap)
-            val top = chartHeight * (1f - fraction)
-            drawRoundRect(
-                color = if (index % 3 == 1) DashboardMuted.copy(alpha = 0.42f)
-                else DashboardEmerald,
-                topLeft = androidx.compose.ui.geometry.Offset(left, top),
-                size = androidx.compose.ui.geometry.Size(barWidth, chartHeight - top),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(barWidth / 2)
-            )
         }
     }
 }
@@ -393,7 +441,7 @@ private fun InfoCard(
 
 private fun blockReasonTitle(reason: com.example.nodistra.domain.model.BlockReason): String =
     when (reason) {
-        com.example.nodistra.domain.model.BlockReason.DAILY_LIMIT -> "Límite diario agotado"
+        com.example.nodistra.domain.model.BlockReason.DAILY_LIMIT -> "Tiempo estimado alcanzado"
         com.example.nodistra.domain.model.BlockReason.SLEEP_MODE -> "Modo sueño"
         com.example.nodistra.domain.model.BlockReason.COOLING_PAUSE,
         com.example.nodistra.domain.model.BlockReason.COOLDOWN -> "Pausa activa"

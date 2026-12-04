@@ -138,7 +138,7 @@ fun WeeklyReportScreen(viewModel: WeeklyReportViewModel) {
                         modifier = Modifier.weight(1f)
                     )
                     SummaryCard(
-                        title = "Meta restante",
+                        title = "Tiempo restante de la meta",
                         value = formatDuration(state.remainingWeeklyBudgetSeconds),
                         modifier = Modifier.weight(1f)
                     )

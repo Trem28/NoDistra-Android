@@ -17,7 +17,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.example.nodistra.MainActivity
 import com.example.nodistra.data.local.StorageManager
-import com.example.nodistra.data.service.ThirdPartyAppFilter
+import com.example.nodistra.data.service.MonitorableAppFilter
 import com.example.nodistra.domain.engine.BlockEngine
 import com.example.nodistra.domain.model.BlockReason
 import com.example.nodistra.domain.model.BlockState
@@ -101,7 +101,7 @@ class BlockSchedulerWorker(
 
         return selectedPackageNames
             .filter { packageName ->
-                ThirdPartyAppFilter.isThirdParty(applicationContext.packageManager, packageName)
+                MonitorableAppFilter.isMonitorable(applicationContext.packageManager, packageName)
             }
             .sumOf { packageName ->
                 usageByPackage[packageName]?.totalTimeInForeground ?: 0L
@@ -136,7 +136,7 @@ class BlockSchedulerWorker(
 
         val title = when (blockState.reason) {
             BlockReason.SLEEP_MODE -> "Modo sueño activado"
-            BlockReason.DAILY_LIMIT -> "Límite diario alcanzado"
+            BlockReason.DAILY_LIMIT -> "Tiempo estimado de uso alcanzado"
             BlockReason.COOLING_PAUSE,
             BlockReason.COOLDOWN -> "Pausa activa"
         }

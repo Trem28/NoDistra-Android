@@ -65,9 +65,27 @@ object BlockTime {
         return if (sleepMinutes > wakeMinutes) {
             (currentSeconds - wakeSeconds).coerceIn(0L, sleepSeconds - wakeSeconds)
         } else {
-            currentSeconds.coerceAtMost(sleepSeconds) +
-                    (currentSeconds - wakeSeconds).coerceAtLeast(0L)
+            if (currentSeconds >= wakeSeconds) {
+                currentSeconds - wakeSeconds
+            } else {
+                currentSeconds + SECONDS_PER_DAY - wakeSeconds
+            }.coerceAtMost(awakeSecondsPerDay(sleepTime, wakeTime))
         }
+    }
+
+    fun plannedUsageSecondsByNow(
+        now: Instant,
+        plannedUsageMinutes: Int,
+        sleepTime: LocalTime,
+        wakeTime: LocalTime
+    ): Long {
+        val awakeSecondsPerDay = awakeSecondsPerDay(sleepTime, wakeTime)
+        if (awakeSecondsPerDay <= 0L) return 0L
+
+        val awakeSecondsElapsed = awakeSecondsElapsed(now, sleepTime, wakeTime)
+            .coerceIn(0L, awakeSecondsPerDay)
+        return plannedUsageMinutes.coerceAtLeast(0) * 60L *
+                awakeSecondsElapsed / awakeSecondsPerDay
     }
 
     fun nextWakeTime(now: Instant, wakeTime: LocalTime): Instant {
@@ -167,23 +185,16 @@ object BlockEngine {
         }
 
         val usedSeconds = usedSecondsToday.coerceAtLeast(0L)
-        val dailyLimitSeconds = profile.dailyLimitMinutes * 60L
-        val todayKey = BlockTime.dayKey(now)
+        val plannedUsageSeconds = profile.plannedDistractingUsageMinutes * 60L
 
-        if (usedSeconds >= dailyLimitSeconds) {
-            storage.markDailyLimitReached(todayKey)
-        }
-
-        if (usedSeconds >= dailyLimitSeconds ||
-            storage.dailyLimitReachedDay() == todayKey
-        ) {
+        if (usedSeconds >= plannedUsageSeconds) {
             BlockApplier.apply(selection)
             storage.saveBlockState(
                 BlockState(
                     isActive = true,
                     reason = BlockReason.DAILY_LIMIT,
                     unlockTime = BlockTime.nextMidnight(now),
-                    message = "Has alcanzado tu límite diario. El bloqueo termina a medianoche."
+                    message = "Has alcanzado tu tiempo estimado de uso. Las apps seleccionadas se desbloquean a medianoche."
                 )
             )
             return
@@ -191,17 +202,18 @@ object BlockEngine {
 
         val awakeSecondsPerDay =
             BlockTime.awakeSecondsPerDay(profile.sleepTime, profile.wakeTime)
-        val awakeSecondsElapsed =
-            BlockTime.awakeSecondsElapsed(now, profile.sleepTime, profile.wakeTime)
-
-        val expectedUsageSeconds =
-            dailyLimitSeconds * awakeSecondsElapsed / awakeSecondsPerDay
+        val expectedUsageSeconds = BlockTime.plannedUsageSecondsByNow(
+            now = now,
+            plannedUsageMinutes = profile.plannedDistractingUsageMinutes,
+            sleepTime = profile.sleepTime,
+            wakeTime = profile.wakeTime
+        )
 
         if (usedSeconds > expectedUsageSeconds) {
             val deficitSeconds = usedSeconds - expectedUsageSeconds
             val waitSeconds = (
-                    deficitSeconds * awakeSecondsPerDay + dailyLimitSeconds - 1
-                    ) / dailyLimitSeconds
+                    deficitSeconds * awakeSecondsPerDay + plannedUsageSeconds - 1
+                    ) / plannedUsageSeconds
 
             BlockApplier.apply(selection)
             storage.saveBlockState(

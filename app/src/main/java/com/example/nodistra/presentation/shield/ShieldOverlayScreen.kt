@@ -59,7 +59,7 @@ fun ShieldOverlayScreen(
 
     val title = when (blockState.reason) {
         BlockReason.SLEEP_MODE -> "Modo Sueño"
-        BlockReason.DAILY_LIMIT -> "Límite diario agotado"
+        BlockReason.DAILY_LIMIT -> "Tiempo estimado alcanzado"
         BlockReason.COOLING_PAUSE,
         BlockReason.COOLDOWN -> "Pausa de scrolling"
     }
@@ -68,7 +68,7 @@ fun ShieldOverlayScreen(
         BlockReason.SLEEP_MODE ->
             "Es hora de descansar. Vuelve cuando termine tu horario de sueño."
         BlockReason.DAILY_LIMIT ->
-            "Has agotado tu límite diario de uso."
+            "Has alcanzado el tiempo que planeaste usar estas apps hoy."
         BlockReason.COOLING_PAUSE,
         BlockReason.COOLDOWN ->
             "Tómate una pausa antes de volver a esta aplicación."

@@ -2,21 +2,23 @@ package com.example.nodistra.presentation.onboarding
 
 import android.app.Application
 import android.app.AppOpsManager
-import android.content.ComponentName
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.os.Process
 import android.provider.Settings
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.nodistra.data.local.StorageManager
-import com.example.nodistra.data.service.ThirdPartyAppFilter
+import com.example.nodistra.data.service.AccessibilityServiceStatus
+import com.example.nodistra.data.service.InstalledAppCatalog
+import com.example.nodistra.data.service.PackageChangeMonitor
 import com.example.nodistra.domain.engine.BlockEngine
 import com.example.nodistra.domain.model.UserProfile
 import com.example.nodistra.domain.usecase.MonitoringScheduler
+import com.example.nodistra.service.AppBlockerAccessibilityService
 import java.time.LocalTime
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -26,18 +28,20 @@ import kotlinx.coroutines.withContext
 
 data class OnboardingApp(
     val packageName: String,
-    val name: String
+    val name: String,
+    val category: String,
+    val categoryOrder: Int,
+    val recommended: Boolean
 )
 
 data class OnboardingUiState(
     val currentStep: Int = 0,
     val sleepTime: LocalTime = LocalTime.of(23, 0),
     val wakeTime: LocalTime = LocalTime.of(7, 0),
-    val dailyLimitMinutes: Int = 90,
+    val plannedUsageMinutes: Int = 90,
     val apps: List<OnboardingApp> = emptyList(),
     val selectedPackageNames: Set<String> = emptySet(),
     val hasUsageAccess: Boolean = false,
-    val hasOverlayPermission: Boolean = false,
     val isAccessibilityServiceEnabled: Boolean = false,
     val isSaving: Boolean = false,
     val errorMessage: String? = null,
@@ -49,11 +53,21 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
     private val appContext = application.applicationContext
     private val _uiState = MutableStateFlow(OnboardingUiState())
     val uiState: StateFlow<OnboardingUiState> = _uiState.asStateFlow()
+    private var appsLoadJob: Job? = null
+    private val packageChangeMonitor = PackageChangeMonitor(appContext) {
+        refreshApps()
+    }
 
     init {
         StorageManager.initialize(appContext)
-        loadApps()
+        packageChangeMonitor.start()
+        refreshApps()
         refreshPermissions()
+    }
+
+    override fun onCleared() {
+        packageChangeMonitor.stop()
+        super.onCleared()
     }
 
     fun setCurrentStep(step: Int) {
@@ -68,9 +82,9 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
         _uiState.update { it.copy(wakeTime = time) }
     }
 
-    fun adjustDailyLimit(change: Int) {
+    fun adjustPlannedUsage(change: Int) {
         _uiState.update {
-            it.copy(dailyLimitMinutes = (it.dailyLimitMinutes + change).coerceIn(15, 480))
+            it.copy(plannedUsageMinutes = (it.plannedUsageMinutes + change).coerceIn(15, 480))
         }
     }
 
@@ -92,24 +106,14 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
             appContext.packageName
         ) == AppOpsManager.MODE_ALLOWED
 
-        val accessibilityComponent = ComponentName(
+        val accessibilityEnabled = AccessibilityServiceStatus.isEnabled(
             appContext,
-            "com.example.nodistra.service.AppBlockerAccessibilityService"
-        ).flattenToString()
-
-        val enabledServices = Settings.Secure.getString(
-            appContext.contentResolver,
-            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
-        ).orEmpty()
-
-        val accessibilityEnabled = enabledServices
-            .split(':')
-            .any { it.equals(accessibilityComponent, ignoreCase = true) }
+            AppBlockerAccessibilityService::class.java
+        )
 
         _uiState.update {
             it.copy(
                 hasUsageAccess = usageAccess,
-                hasOverlayPermission = Settings.canDrawOverlays(appContext),
                 isAccessibilityServiceEnabled = accessibilityEnabled
             )
         }
@@ -117,14 +121,6 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
 
     fun openUsageAccessSettings() {
         openSettings(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
-    }
-
-    fun openOverlaySettings() {
-        val intent = Intent(
-            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-            android.net.Uri.parse("package:${appContext.packageName}")
-        )
-        openSettings(intent)
     }
 
     fun openAccessibilitySettings() {
@@ -145,7 +141,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
             try {
                 withContext(Dispatchers.IO) {
                     val profile = UserProfile(
-                        dailyLimitMinutes = state.dailyLimitMinutes,
+                        plannedDistractingUsageMinutes = state.plannedUsageMinutes,
                         sleepTime = state.sleepTime,
                         wakeTime = state.wakeTime,
                         selectedPackageNames = state.selectedPackageNames
@@ -173,34 +169,18 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
-    private fun loadApps() {
-        viewModelScope.launch(Dispatchers.IO) {
-            val launcherIntent = Intent(Intent.ACTION_MAIN).apply {
-                addCategory(Intent.CATEGORY_LAUNCHER)
-            }
-
-            val apps = appContext.packageManager
-                .queryIntentActivities(launcherIntent, PackageManager.MATCH_DEFAULT_ONLY)
-                .mapNotNull { resolveInfo ->
-                    val activityInfo = resolveInfo.activityInfo ?: return@mapNotNull null
-                    val packageName = activityInfo.packageName
-
-                    if (packageName == appContext.packageName ||
-                        !ThirdPartyAppFilter.isThirdParty(
-                            appContext.packageManager,
-                            packageName
-                        )
-                    ) {
-                        return@mapNotNull null
-                    }
-
+    fun refreshApps() {
+        appsLoadJob?.cancel()
+        appsLoadJob = viewModelScope.launch(Dispatchers.IO) {
+            val apps = InstalledAppCatalog.load(appContext).map { installedApp ->
                     OnboardingApp(
-                        packageName = packageName,
-                        name = resolveInfo.loadLabel(appContext.packageManager).toString()
+                        packageName = installedApp.packageName,
+                        name = installedApp.label,
+                        category = installedApp.category.label,
+                        categoryOrder = installedApp.category.order,
+                        recommended = installedApp.category.recommended
                     )
                 }
-                .distinctBy { it.packageName }
-                .sortedBy { it.name.lowercase() }
 
             _uiState.update { it.copy(apps = apps) }
         }

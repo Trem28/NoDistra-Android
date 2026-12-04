@@ -6,6 +6,7 @@ import androidx.work.WorkManager
 import com.example.nodistra.data.local.StorageManager
 import com.example.nodistra.domain.engine.BlockEngine
 import com.example.nodistra.domain.usecase.MonitoringScheduler
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -39,6 +40,8 @@ class NoDistraApplication : Application() {
             WorkManager.getInstance(this)
 
             refreshStartupState()
+        } catch (error: CancellationException) {
+            throw error
         } catch (error: Exception) {
             Log.e(TAG, "No se pudo inicializar NoDistra.", error)
             _startupState.value = AppStartupState(
@@ -66,6 +69,8 @@ class NoDistraApplication : Application() {
                     isLoading = false,
                     hasProfile = profile != null
                 )
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Exception) {
                 Log.e(TAG, "No se pudo cargar el perfil inicial.", error)
                 _startupState.value = AppStartupState(
@@ -83,6 +88,8 @@ class NoDistraApplication : Application() {
         applicationScope.launch {
             try {
                 BlockEngine.reevaluate()
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Exception) {
                 Log.e(TAG, "No se pudo reevaluar el estado de bloqueo.", error)
             }
