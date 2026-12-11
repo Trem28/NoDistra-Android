@@ -15,8 +15,6 @@ import com.example.nodistra.service.AppBlockerAccessibilityService
 import java.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -29,7 +27,7 @@ data class DashboardUiState(
     val blockState: BlockState? = null,
     val dailyUsageSeconds: Long? = null,
     val usageByAppSeconds: List<Long> = emptyList(),
-    val restrictedApps: List<String> = emptyList(),
+    val restrictedApps: List<RestrictedAppInfo> = emptyList(),
     val hasUsageAccess: Boolean = false,
     val isAccessibilityServiceEnabled: Boolean = false,
     val isRefreshing: Boolean = false,
@@ -56,6 +54,11 @@ data class DashboardUiState(
         }
 }
 
+data class RestrictedAppInfo(
+    val packageName: String,
+    val label: String
+)
+
 class DashboardViewModel(application: Application) : AndroidViewModel(application) {
 
     private val appContext = application.applicationContext
@@ -65,13 +68,6 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     init {
         StorageManager.initialize(appContext)
         reload()
-
-        viewModelScope.launch {
-            while (isActive) {
-                delay(30_000)
-                reload()
-            }
-        }
     }
 
     fun reload() {
@@ -87,7 +83,7 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
                     val usageHelper = UsageStatsHelper(appContext)
                     val usageAccess = usageHelper.hasUsageAccess()
                     val usage = if (usageAccess && profile != null) {
-                        usageHelper.getDailyUsage(profile)
+                        usageHelper.getDailyUsageTotals(profile)
                     } else {
                         null
                     }
@@ -98,13 +94,15 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
                         profile = profile,
                         blockState = blockState,
                         dailyUsageSeconds = usage?.totalSeconds,
-                        usageByAppSeconds = usage?.apps
-                            ?.take(MAX_CHART_BARS)
-                            ?.map { it.durationSeconds }
-                            .orEmpty(),
+                        usageByAppSeconds = usage?.appSeconds.orEmpty(),
                         restrictedApps = profile?.selectedPackageNames
                             ?.sorted()
-                            ?.map(::getApplicationLabel)
+                            ?.map { packageName ->
+                                RestrictedAppInfo(
+                                    packageName = packageName,
+                                    label = getApplicationLabel(packageName)
+                                )
+                            }
                             .orEmpty(),
                         hasUsageAccess = usageAccess,
                         isAccessibilityServiceEnabled =
@@ -184,12 +182,8 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         val blockState: BlockState?,
         val dailyUsageSeconds: Long?,
         val usageByAppSeconds: List<Long>,
-        val restrictedApps: List<String>,
+        val restrictedApps: List<RestrictedAppInfo>,
         val hasUsageAccess: Boolean,
         val isAccessibilityServiceEnabled: Boolean
     )
-
-    private companion object {
-        const val MAX_CHART_BARS = 12
-    }
 }

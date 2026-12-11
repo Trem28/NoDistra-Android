@@ -1,5 +1,17 @@
 package com.example.nodistra.presentation.dashboard
 
+import com.example.nodistra.presentation.format.formatDuration
+import com.example.nodistra.presentation.components.AppIcon
+
+import com.example.nodistra.ui.theme.NoDistraBackground
+import com.example.nodistra.ui.theme.NoDistraError
+import com.example.nodistra.ui.theme.NoDistraErrorContainer
+import com.example.nodistra.ui.theme.NoDistraMuted
+import com.example.nodistra.ui.theme.NoDistraOnBackground
+import com.example.nodistra.ui.theme.NoDistraPrimary
+import com.example.nodistra.ui.theme.NoDistraSurface
+
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
@@ -10,7 +22,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -41,17 +52,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-private val DashboardNavy = Color(0xFF0F141C)
-private val DashboardSlate = Color(0xFF222B36)
-private val DashboardForest = Color(0xFF2D6A4F)
-private val DashboardText = Color(0xFFF2F4F2)
-private val DashboardMuted = Color(0xFF9AA7B2)
-private val DashboardEmerald = Color(0xFF438A68)
-private val DashboardAlert = Color(0xFF9C4B50)
 
 @Composable
 fun DashboardScreen(
@@ -60,6 +66,15 @@ fun DashboardScreen(
 ) {
     val state by viewModel.uiState.collectAsState()
     val lifecycleOwner = LocalLifecycleOwner.current
+
+    LaunchedEffect(lifecycleOwner, viewModel) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                delay(30_000)
+                viewModel.reload()
+            }
+        }
+    }
 
     DisposableEffect(lifecycleOwner, viewModel) {
         val observer = LifecycleEventObserver { _, event ->
@@ -87,18 +102,18 @@ fun DashboardScreen(
                     Text("Entendido")
                 }
             },
-            containerColor = DashboardSlate,
-            titleContentColor = DashboardText,
-            textContentColor = DashboardMuted
+            containerColor = NoDistraSurface,
+            titleContentColor = NoDistraOnBackground,
+            textContentColor = NoDistraMuted
         )
     }
 
-    Scaffold(containerColor = DashboardNavy) { padding ->
+    Scaffold(containerColor = NoDistraBackground) { padding ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .background(DashboardNavy)
+                .background(NoDistraBackground)
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
@@ -111,7 +126,7 @@ fun DashboardScreen(
                 ) {
                     Text(
                         text = "NoDistra",
-                        color = DashboardText,
+                        color = NoDistraOnBackground,
                         style = MaterialTheme.typography.headlineMedium
                     )
                 }
@@ -151,9 +166,6 @@ fun DashboardScreen(
                 RulesCard(state = state)
             }
 
-            item {
-                Spacer(modifier = Modifier.padding(bottom = 8.dp))
-            }
         }
     }
 }
@@ -166,7 +178,7 @@ private fun StatusCard(state: DashboardUiState) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
-            containerColor = if (isBlocked) Color(0xFF30252B) else DashboardSlate
+            containerColor = if (isBlocked) NoDistraErrorContainer else NoDistraSurface
         ),
         shape = RoundedCornerShape(18.dp)
     ) {
@@ -178,7 +190,7 @@ private fun StatusCard(state: DashboardUiState) {
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
         ) {
             ShieldMark(
-                color = if (isBlocked) DashboardAlert else DashboardForest,
+                color = if (isBlocked) NoDistraError else NoDistraPrimary,
                 modifier = Modifier.padding(2.dp)
             )
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -188,7 +200,7 @@ private fun StatusCard(state: DashboardUiState) {
                     } else {
                         "Todo en equilibrio"
                     },
-                    color = DashboardText,
+                    color = NoDistraOnBackground,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -198,7 +210,7 @@ private fun StatusCard(state: DashboardUiState) {
                     } else {
                         "Tus apps seleccionadas están disponibles"
                     },
-                    color = DashboardMuted,
+                    color = NoDistraMuted,
                     style = MaterialTheme.typography.bodySmall
                 )
             }
@@ -237,7 +249,7 @@ private fun ShieldMark(color: Color, modifier: Modifier = Modifier) {
 private fun UsageCard(state: DashboardUiState) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = DashboardSlate),
+        colors = CardDefaults.cardColors(containerColor = NoDistraSurface),
         shape = RoundedCornerShape(18.dp)
     ) {
         Column(
@@ -246,7 +258,7 @@ private fun UsageCard(state: DashboardUiState) {
         ) {
             Text(
                 "Uso diario",
-                color = DashboardText,
+                color = NoDistraOnBackground,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold
             )
@@ -254,12 +266,12 @@ private fun UsageCard(state: DashboardUiState) {
             if (!state.hasUsageAccess) {
                 Text(
                     "Concede el acceso de uso para mostrar el tiempo disponible.",
-                    color = DashboardMuted
+                    color = NoDistraMuted
                 )
             } else if (state.profile == null) {
                 Text(
                     "Aún no hay un perfil configurado.",
-                    color = DashboardMuted
+                    color = NoDistraMuted
                 )
             } else if (state.dailyUsageSeconds != null) {
                 Row(
@@ -279,24 +291,24 @@ private fun UsageCard(state: DashboardUiState) {
                     ) {
                         Text(
                             "Usado hoy",
-                            color = DashboardMuted,
+                            color = NoDistraMuted,
                             style = MaterialTheme.typography.bodySmall
                         )
                         Text(
                             formatDuration(state.dailyUsageSeconds),
-                            color = DashboardText,
+                            color = NoDistraOnBackground,
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
                             "Meta: ${formatDuration(state.plannedUsageSeconds)}",
-                            color = DashboardMuted,
+                            color = NoDistraMuted,
                             style = MaterialTheme.typography.bodySmall
                         )
                         state.remainingSeconds?.let { remaining ->
                             Text(
                                 "Restante: ${formatDuration(remaining)}",
-                                color = if (remaining == 0L) DashboardAlert else DashboardEmerald,
+                                color = if (remaining == 0L) NoDistraError else NoDistraPrimary,
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.Medium
                             )
@@ -310,6 +322,9 @@ private fun UsageCard(state: DashboardUiState) {
 
 @Composable
 private fun UsageProgressRing(progress: Float, modifier: Modifier = Modifier) {
+    val trackColor = NoDistraMuted.copy(alpha = 0.2f)
+    val progressColor = if (progress >= 1f) NoDistraError else NoDistraPrimary
+
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val strokeWidth = 12.dp.toPx()
@@ -321,7 +336,7 @@ private fun UsageProgressRing(progress: Float, modifier: Modifier = Modifier) {
             val arcTopLeft = androidx.compose.ui.geometry.Offset(inset, inset)
 
             drawArc(
-                color = DashboardMuted.copy(alpha = 0.2f),
+                color = trackColor,
                 startAngle = -90f,
                 sweepAngle = 360f,
                 useCenter = false,
@@ -330,7 +345,7 @@ private fun UsageProgressRing(progress: Float, modifier: Modifier = Modifier) {
                 style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
             )
             drawArc(
-                color = if (progress >= 1f) DashboardAlert else DashboardEmerald,
+                color = progressColor,
                 startAngle = -90f,
                 sweepAngle = 360f * progress.coerceIn(0f, 1f),
                 useCenter = false,
@@ -342,13 +357,13 @@ private fun UsageProgressRing(progress: Float, modifier: Modifier = Modifier) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 "${(progress.coerceIn(0f, 1f) * 100).toInt()}%",
-                color = DashboardText,
+                color = NoDistraOnBackground,
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.SemiBold
             )
             Text(
                 "de la meta",
-                color = DashboardMuted,
+                color = NoDistraMuted,
                 style = MaterialTheme.typography.labelSmall
             )
         }
@@ -361,7 +376,7 @@ private fun RulesCard(state: DashboardUiState) {
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = DashboardSlate),
+        colors = CardDefaults.cardColors(containerColor = NoDistraSurface),
         shape = RoundedCornerShape(16.dp)
     ) {
         Column(
@@ -370,7 +385,7 @@ private fun RulesCard(state: DashboardUiState) {
         ) {
             Text(
                 "Tus reglas",
-                color = DashboardText,
+                color = NoDistraOnBackground,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold
             )
@@ -383,16 +398,26 @@ private fun RulesCard(state: DashboardUiState) {
 
             Text(
                 "Apps restringidas",
-                color = DashboardText,
+                color = NoDistraOnBackground,
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.padding(top = 8.dp)
             )
 
             if (state.restrictedApps.isEmpty()) {
-                Text("No hay apps seleccionadas.", color = DashboardMuted)
+                Text("No hay apps seleccionadas.", color = NoDistraMuted)
             } else {
-                state.restrictedApps.forEach { appName ->
-                    Text("• $appName", color = DashboardMuted)
+                state.restrictedApps.forEach { app ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            app.label,
+                            modifier = Modifier.weight(1f),
+                            color = NoDistraMuted
+                        )
+                        AppIcon(app.packageName, app.label)
+                    }
                 }
             }
         }
@@ -402,9 +427,9 @@ private fun RulesCard(state: DashboardUiState) {
 @Composable
 private fun RuleRow(title: String, value: String) {
     Row(modifier = Modifier.fillMaxWidth()) {
-        Text(title, color = DashboardText)
+        Text(title, color = NoDistraOnBackground)
         Spacer(modifier = Modifier.weight(1f))
-        Text(value, color = DashboardMuted)
+        Text(value, color = NoDistraMuted)
     }
 }
 
@@ -417,20 +442,20 @@ private fun InfoCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = DashboardSlate),
+        colors = CardDefaults.cardColors(containerColor = NoDistraSurface),
         shape = RoundedCornerShape(16.dp)
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text(title, color = DashboardText, style = MaterialTheme.typography.titleMedium)
-            Text(message, color = DashboardMuted)
+            Text(title, color = NoDistraOnBackground, style = MaterialTheme.typography.titleMedium)
+            Text(message, color = NoDistraMuted)
             Button(
                 onClick = onAction,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = DashboardForest,
-                    contentColor = DashboardText
+                    containerColor = NoDistraPrimary,
+                    contentColor = NoDistraOnBackground
                 )
             ) {
                 Text(actionLabel)
@@ -446,16 +471,6 @@ private fun blockReasonTitle(reason: com.example.nodistra.domain.model.BlockReas
         com.example.nodistra.domain.model.BlockReason.COOLING_PAUSE,
         com.example.nodistra.domain.model.BlockReason.COOLDOWN -> "Pausa activa"
     }
-
-private fun formatDuration(seconds: Long): String {
-    val hours = seconds / 3_600
-    val minutes = (seconds % 3_600) / 60
-    return if (hours > 0) {
-        "%02d:%02d".format(hours, minutes)
-    } else {
-        "%d min".format(minutes)
-    }
-}
 
 private fun formatTime(instant: Instant): String =
     DateTimeFormatter.ofPattern("HH:mm")

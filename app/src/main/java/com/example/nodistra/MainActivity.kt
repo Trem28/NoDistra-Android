@@ -14,6 +14,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.SideEffect
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.lifecycleScope
@@ -22,6 +24,7 @@ import com.example.nodistra.presentation.onboarding.OnboardingScreen
 import com.example.nodistra.presentation.onboarding.OnboardingViewModel
 import com.example.nodistra.ui.theme.NoDistraTheme
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.core.view.WindowCompat
 import android.os.Build
 import android.graphics.Color as AndroidColor
 
@@ -40,7 +43,19 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            NoDistraTheme {
+            val themeMode by noDistraApplication.themeMode.collectAsState()
+            val systemIsDark = isSystemInDarkTheme()
+            SideEffect {
+                val insetsController = WindowCompat.getInsetsController(
+                    window,
+                    window.decorView
+                )
+                val useDarkColors = themeMode.isDark(systemIsDark)
+                insetsController.isAppearanceLightStatusBars = !useDarkColors
+                insetsController.isAppearanceLightNavigationBars = !useDarkColors
+            }
+
+            NoDistraTheme(themeMode) {
                 val startupState by noDistraApplication.startupState.collectAsState()
 
                 when {

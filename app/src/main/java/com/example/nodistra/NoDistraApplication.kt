@@ -5,6 +5,7 @@ import android.util.Log
 import androidx.work.WorkManager
 import com.example.nodistra.data.local.StorageManager
 import com.example.nodistra.domain.engine.BlockEngine
+import com.example.nodistra.domain.model.AppThemeMode
 import com.example.nodistra.domain.usecase.MonitoringScheduler
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -14,6 +15,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
 
 data class AppStartupState(
     val isLoading: Boolean = true,
@@ -28,12 +30,15 @@ class NoDistraApplication : Application() {
 
     private val _startupState = MutableStateFlow(AppStartupState())
     val startupState: StateFlow<AppStartupState> = _startupState.asStateFlow()
+    private val _themeMode = MutableStateFlow(AppThemeMode.NODISTRA_BLACK)
+    val themeMode: StateFlow<AppThemeMode> = _themeMode.asStateFlow()
 
     override fun onCreate() {
         super.onCreate()
 
         try {
             StorageManager.initialize(this)
+            observeThemeMode()
 
             // WorkManager se inicializa automáticamente mediante AndroidX Startup.
             // getInstance obtiene esa instancia para el scheduler de la app.
@@ -92,6 +97,20 @@ class NoDistraApplication : Application() {
                 throw error
             } catch (error: Exception) {
                 Log.e(TAG, "No se pudo reevaluar el estado de bloqueo.", error)
+            }
+        }
+    }
+
+    private fun observeThemeMode() {
+        applicationScope.launch {
+            try {
+                StorageManager.shared.themeMode.collect { mode ->
+                    _themeMode.value = mode
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Log.e(TAG, "No se pudo observar el tema guardado.", error)
             }
         }
     }

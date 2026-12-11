@@ -11,6 +11,7 @@ import com.example.nodistra.data.service.InstalledAppCatalog
 import com.example.nodistra.data.service.PackageChangeMonitor
 import com.example.nodistra.data.service.UsageStatsHelper
 import com.example.nodistra.domain.engine.BlockEngine
+import com.example.nodistra.domain.model.AppThemeMode
 import com.example.nodistra.domain.model.UserProfile
 import com.example.nodistra.domain.usecase.MonitoringScheduler
 import com.example.nodistra.service.AppBlockerAccessibilityService
@@ -157,7 +158,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                     if (profile != null) {
                         val usageHelper = UsageStatsHelper(appContext)
                         val usedSecondsToday = if (usageHelper.hasUsageAccess()) {
-                            usageHelper.getDailyUsage(profile).totalSeconds
+                            usageHelper.getDailyUsageSeconds(profile)
                         } else {
                             null
                         }
@@ -364,6 +365,21 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     fun clearMessage() {
         _uiState.update { it.copy(message = null, messageIsError = false) }
+    }
+
+    fun setThemeMode(themeMode: AppThemeMode) {
+        viewModelScope.launch {
+            try {
+                StorageManager.shared.saveThemeMode(themeMode)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                showMessage(
+                    error.localizedMessage ?: "No se pudo guardar el tema.",
+                    isError = true
+                )
+            }
+        }
     }
 
     private fun showMessage(message: String, isError: Boolean) {

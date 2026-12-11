@@ -1,16 +1,24 @@
 package com.example.nodistra.presentation.settings
 
+import com.example.nodistra.ui.theme.NoDistraAccent
+import com.example.nodistra.ui.theme.NoDistraBackground
+import com.example.nodistra.ui.theme.NoDistraMuted
+import com.example.nodistra.ui.theme.NoDistraOnBackground
+import com.example.nodistra.ui.theme.NoDistraPrimary
+import com.example.nodistra.ui.theme.NoDistraSurface
+import com.example.nodistra.presentation.components.AppIcon
+
+
 import android.app.TimePickerDialog
-import android.widget.ImageView
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -19,7 +27,10 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -30,33 +41,40 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import com.example.nodistra.NoDistraApplication
+import com.example.nodistra.domain.model.AppThemeMode
 import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import androidx.compose.foundation.layout.ColumnScope
 
-private val SettingsNavy = Color(0xFF0F141C)
-private val SettingsSlate = Color(0xFF222B36)
-private val SettingsForest = Color(0xFF2D6A4F)
-private val SettingsText = Color(0xFFF2F4F2)
-private val SettingsMuted = Color(0xFF9AA7B2)
-private val SettingsWarning = Color(0xFFD8B18A)
 
 @Composable
 fun SettingsScreen(viewModel: SettingsViewModel) {
     val state by viewModel.uiState.collectAsState()
+    val app = LocalContext.current.applicationContext as NoDistraApplication
+    val themeMode by app.themeMode.collectAsState()
+    var themeMenuExpanded by remember { mutableStateOf(false) }
+    val appsByCategory = remember(state.apps) {
+        state.apps
+            .groupBy { it.categoryOrder to it.category }
+            .toSortedMap(compareBy<Pair<Int, String>> { it.first }.thenBy { it.second })
+    }
     val lifecycleOwner = LocalLifecycleOwner.current
-
     DisposableEffect(lifecycleOwner, viewModel) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
@@ -79,21 +97,23 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                     Text("Entendido")
                 }
             },
-            containerColor = SettingsSlate,
-            titleContentColor = SettingsText,
-            textContentColor = SettingsMuted
+            containerColor = NoDistraSurface,
+            titleContentColor = NoDistraOnBackground,
+            textContentColor = NoDistraMuted
         )
     }
 
     Scaffold(
-        containerColor = SettingsNavy,
+        containerColor = NoDistraBackground,
         topBar = {
-            Text(
-                text = "Ajustes",
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 18.dp),
-                color = SettingsText,
-                style = MaterialTheme.typography.headlineMedium
-            )
+            if (state.isLoading) {
+                Text(
+                    text = "Ajustes",
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 18.dp),
+                    color = NoDistraOnBackground,
+                    style = MaterialTheme.typography.headlineMedium
+                )
+            }
         }
     ) { padding ->
         if (state.isLoading) {
@@ -104,7 +124,7 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                CircularProgressIndicator(color = SettingsForest)
+                CircularProgressIndicator(color = NoDistraPrimary)
             }
         } else {
             LazyColumn(
@@ -112,12 +132,24 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                     .fillMaxSize()
                     .padding(padding)
                     .padding(horizontal = 16.dp),
+                contentPadding = PaddingValues(bottom = 112.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                item {
+                    Text(
+                        text = "Ajustes",
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 8.dp, top = 18.dp, bottom = 6.dp),
+                        color = NoDistraOnBackground,
+                        style = MaterialTheme.typography.headlineMedium
+                    )
+                }
+
                 if (state.isLocked) {
                     item {
                         Card(
-                            colors = CardDefaults.cardColors(containerColor = SettingsSlate),
+                            colors = CardDefaults.cardColors(containerColor = NoDistraSurface),
                             shape = RoundedCornerShape(16.dp)
                         ) {
                             Column(
@@ -126,13 +158,50 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                             ) {
                                 Text(
                                     "Configuración bloqueada",
-                                    color = SettingsWarning,
+                                    color = NoDistraAccent,
                                     style = MaterialTheme.typography.titleMedium
                                 )
                                 state.unlockTime?.let {
                                     Text(
                                         "Hay un bloqueo activo. Podrás editar a las ${formatTime(it)}.",
-                                        color = SettingsMuted
+                                        color = NoDistraMuted
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    SectionCard(title = "Tema") {
+                        Box {
+                            OutlinedButton(
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = { themeMenuExpanded = true }
+                            ) {
+                                Text(
+                                    text = themeMode.label,
+                                    modifier = Modifier.weight(1f),
+                                    color = NoDistraOnBackground
+                                )
+                                Icon(
+                                    imageVector = Icons.Filled.ArrowDropDown,
+                                    contentDescription = "Elegir tema",
+                                    tint = NoDistraPrimary
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = themeMenuExpanded,
+                                onDismissRequest = { themeMenuExpanded = false },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                AppThemeMode.entries.forEach { mode ->
+                                    DropdownMenuItem(
+                                        text = { Text(mode.label) },
+                                        onClick = {
+                                            themeMenuExpanded = false
+                                            viewModel.setThemeMode(mode)
+                                        }
                                     )
                                 }
                             }
@@ -158,7 +227,7 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                             Text(
                                 formatMinutes(state.plannedUsageMinutes),
                                 modifier = Modifier.weight(1f),
-                                color = SettingsText,
+                                color = NoDistraOnBackground,
                                 style = MaterialTheme.typography.headlineSmall,
                                 fontWeight = FontWeight.SemiBold
                             )
@@ -173,7 +242,7 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                         }
                         Text(
                             "Meta total compartida entre las apps seleccionadas y distribuida durante tus horas despierto, según tu horario de sueño.",
-                            color = SettingsMuted,
+                            color = NoDistraMuted,
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
@@ -187,7 +256,7 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                             enabled = !state.isLocked && !state.isSaving,
                             onTimeSelected = viewModel::setSleepTime
                         )
-                        HorizontalDivider(color = SettingsMuted.copy(alpha = 0.25f))
+                        HorizontalDivider(color = NoDistraMuted.copy(alpha = 0.25f))
                         TimeSetting(
                             title = "Despertar",
                             time = state.wakeTime,
@@ -196,7 +265,7 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                         )
                         Text(
                             "Debe durar al menos 15 minutos. Si las horas son iguales, el modo sueño se desactiva.",
-                            color = SettingsMuted,
+                            color = NoDistraMuted,
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
@@ -206,7 +275,7 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                     SectionCard(title = "Aplicaciones bloqueadas") {
                         Text(
                             "${state.selectedPackageNames.size} seleccionadas",
-                            color = SettingsMuted,
+                            color = NoDistraMuted,
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
@@ -217,16 +286,11 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                         Text(
                             "No se encontraron aplicaciones instaladas que aparezcan en el launcher.",
                             modifier = Modifier.padding(horizontal = 8.dp),
-                            color = SettingsMuted
+                            color = NoDistraMuted
                         )
                     }
                 } else {
-                    state.apps
-                        .groupBy { it.categoryOrder to it.category }
-                        .toSortedMap(
-                            compareBy<Pair<Int, String>> { it.first }.thenBy { it.second }
-                        )
-                        .forEach { (categoryKey, apps) ->
+                    appsByCategory.forEach { (categoryKey, apps) ->
                             item(key = "app_category_${categoryKey.first}") {
                                 Text(
                                     categoryKey.second,
@@ -235,13 +299,13 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                                         top = 8.dp,
                                         bottom = 2.dp
                                     ),
-                                    color = SettingsMuted,
+                                    color = NoDistraMuted,
                                     style = MaterialTheme.typography.labelLarge
                                 )
                             }
                             items(apps, key = { it.packageName }) { app ->
                                 Card(
-                                    colors = CardDefaults.cardColors(containerColor = SettingsSlate),
+                                    colors = CardDefaults.cardColors(containerColor = NoDistraSurface),
                                     shape = RoundedCornerShape(12.dp)
                                 ) {
                                     Row(
@@ -250,40 +314,22 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                                             .padding(horizontal = 12.dp, vertical = 4.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        AndroidView(
-                                            modifier = Modifier
-                                                .padding(end = 12.dp)
-                                                .size(36.dp),
-                                            factory = { context ->
-                                                ImageView(context).apply {
-                                                    scaleType = ImageView.ScaleType.FIT_CENTER
-                                                    contentDescription = app.name
-                                                }
-                                            },
-                                            update = { imageView ->
-                                                imageView.setImageDrawable(
-                                                    runCatching {
-                                                        imageView.context.packageManager
-                                                            .getApplicationIcon(app.packageName)
-                                                    }.getOrNull()
-                                                )
-                                            }
-                                        )
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(app.name, color = SettingsText)
-                                            if (app.recommended) {
-                                                Text(
-                                                    "Recomendada para limitar",
-                                                    color = SettingsForest,
-                                                    style = MaterialTheme.typography.labelSmall
-                                                )
-                                            }
-                                        }
                                         Checkbox(
                                             checked = app.packageName in state.selectedPackageNames,
                                             onCheckedChange = { viewModel.toggleApp(app.packageName) },
                                             enabled = !state.isLocked && !state.isSaving
                                         )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(app.name, color = NoDistraOnBackground)
+                                            if (app.recommended) {
+                                                Text(
+                                                    "Recomendada para limitar",
+                                                    color = NoDistraPrimary,
+                                                    style = MaterialTheme.typography.labelSmall
+                                                )
+                                            }
+                                        }
+                                        AppIcon(app.packageName, app.name)
                                     }
                                 }
                             }
@@ -303,14 +349,14 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                                 } else {
                                     "Activa el servicio de NoDistra"
                                 },
-                                color = SettingsText,
+                                color = NoDistraOnBackground,
                                 modifier = Modifier.weight(1f)
                             )
                             Surface(
                                 color = if (state.isAccessibilityServiceEnabled) {
-                                    SettingsForest.copy(alpha = 0.3f)
+                                    NoDistraPrimary.copy(alpha = 0.3f)
                                 } else {
-                                    SettingsMuted.copy(alpha = 0.15f)
+                                    NoDistraMuted.copy(alpha = 0.15f)
                                 },
                                 shape = RoundedCornerShape(50)
                             ) {
@@ -318,9 +364,9 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                                     if (state.isAccessibilityServiceEnabled) "✓ Permitido" else "Pendiente",
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                                     color = if (state.isAccessibilityServiceEnabled) {
-                                        Color(0xFF82C995)
+                                        NoDistraPrimary
                                     } else {
-                                        SettingsMuted
+                                        NoDistraMuted
                                     },
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Medium
@@ -346,7 +392,7 @@ private fun SectionCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     Card(
-        colors = CardDefaults.cardColors(containerColor = SettingsSlate),
+        colors = CardDefaults.cardColors(containerColor = NoDistraSurface),
         shape = RoundedCornerShape(16.dp)
     ) {
         Column(
@@ -355,7 +401,7 @@ private fun SectionCard(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(title, color = SettingsText, style = MaterialTheme.typography.titleMedium)
+            Text(title, color = NoDistraOnBackground, style = MaterialTheme.typography.titleMedium)
             content()
         }
     }
@@ -374,7 +420,7 @@ private fun TimeSetting(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(title, color = SettingsText, modifier = Modifier.weight(1f))
+        Text(title, color = NoDistraOnBackground, modifier = Modifier.weight(1f))
         OutlinedButton(
             enabled = enabled,
             onClick = {

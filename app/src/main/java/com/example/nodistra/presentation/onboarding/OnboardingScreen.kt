@@ -1,5 +1,13 @@
 package com.example.nodistra.presentation.onboarding
 
+import com.example.nodistra.ui.theme.NoDistraBackground
+import com.example.nodistra.ui.theme.NoDistraMuted
+import com.example.nodistra.ui.theme.NoDistraOnBackground
+import com.example.nodistra.ui.theme.NoDistraPrimary
+import com.example.nodistra.ui.theme.NoDistraSurface
+import com.example.nodistra.presentation.components.AppIcon
+
+
 import android.app.TimePickerDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
@@ -38,7 +46,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -50,11 +57,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import java.time.LocalTime
 import androidx.compose.foundation.layout.ColumnScope
 
-private val Navy = Color(0xFF0F141C)
-private val SlateGray = Color(0xFF222B36)
-private val ForestGreen = Color(0xFF2D6A4F)
-private val SoftWhite = Color(0xFFF2F4F2)
-private val MutedText = Color(0xFF9AA7B2)
 
 @Composable
 fun OnboardingScreen(
@@ -90,18 +92,18 @@ fun OnboardingScreen(
                     Text("Entendido")
                 }
             },
-            containerColor = SlateGray,
-            titleContentColor = SoftWhite,
-            textContentColor = MutedText
+            containerColor = NoDistraSurface,
+            titleContentColor = NoDistraOnBackground,
+            textContentColor = NoDistraMuted
         )
     }
 
-    Scaffold(containerColor = Navy) { padding ->
+    Scaffold(containerColor = NoDistraBackground) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .background(Navy)
+                .background(NoDistraBackground)
         ) {
             Column(
                 modifier = Modifier
@@ -118,15 +120,15 @@ fun OnboardingScreen(
                     }
                     Text(
                         text = "Paso ${state.currentStep + 1} de 3",
-                        color = MutedText,
+                        color = NoDistraMuted,
                         style = MaterialTheme.typography.labelLarge
                     )
                 }
                 LinearProgressIndicator(
                     progress = { (state.currentStep + 1) / 3f },
                     modifier = Modifier.fillMaxWidth(),
-                    color = ForestGreen,
-                    trackColor = SlateGray
+                    color = NoDistraPrimary,
+                    trackColor = NoDistraSurface
                 )
             }
 
@@ -174,8 +176,8 @@ fun OnboardingScreen(
                     enabled = !state.isSaving,
                     modifier = Modifier.weight(1f),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = ForestGreen,
-                        contentColor = SoftWhite
+                        containerColor = NoDistraPrimary,
+                        contentColor = NoDistraOnBackground
                     )
                 ) {
                     Text(
@@ -206,13 +208,13 @@ private fun ColumnScope.ScheduleStep(
     ) {
         Text(
             "Configura tu descanso",
-            color = SoftWhite,
+            color = NoDistraOnBackground,
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.SemiBold
         )
         Text(
             "Establece tu horario de sueño para mantener tus límites alineados con tu rutina.",
-            color = MutedText
+            color = NoDistraMuted
         )
         TimeCard(
             title = "Hora de dormir",
@@ -229,8 +231,10 @@ private fun ColumnScope.ScheduleStep(
 
 @Composable
 private fun LeafMark() {
+    val leafColor = NoDistraPrimary
+    val stemColor = NoDistraBackground
+
     Canvas(modifier = Modifier.size(18.dp)) {
-        val leafColor = ForestGreen
         rotate(-35f) {
             drawOval(
                 color = leafColor,
@@ -239,7 +243,7 @@ private fun LeafMark() {
             )
         }
         drawLine(
-            color = Navy,
+            color = stemColor,
             start = androidx.compose.ui.geometry.Offset(size.width * 0.34f, size.height * 0.78f),
             end = androidx.compose.ui.geometry.Offset(size.width * 0.72f, size.height * 0.35f),
             strokeWidth = 1.2.dp.toPx()
@@ -257,7 +261,7 @@ private fun TimeCard(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = SlateGray),
+        colors = CardDefaults.cardColors(containerColor = NoDistraSurface),
         shape = RoundedCornerShape(20.dp),
         onClick = {
             TimePickerDialog(
@@ -281,20 +285,20 @@ private fun TimeCard(
             ) {
                 Text(
                     title.uppercase(),
-                    color = MutedText,
+                    color = NoDistraMuted,
                     style = MaterialTheme.typography.labelMedium,
                     letterSpacing = 1.sp
                 )
                 Text(
                     time.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")),
-                    color = SoftWhite,
+                    color = NoDistraOnBackground,
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Medium
                 )
             }
             Text(
                 "CAMBIAR",
-                color = ForestGreen,
+                color = NoDistraPrimary,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold
             )
@@ -316,17 +320,17 @@ private fun ColumnScope.LimitStep(
     ) {
         Text(
             "¿Cuánto tiempo planeas usar apps distractoras?",
-            color = SoftWhite,
+            color = NoDistraOnBackground,
             style = MaterialTheme.typography.headlineMedium
         )
         Text(
             "Indica tu tiempo total estimado al día. Se comparte entre las apps seleccionadas y se distribuye a lo largo de tus horas despierto, según el horario de sueño.",
-            color = MutedText
+            color = NoDistraMuted
         )
 
         Card(
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = SlateGray),
+            colors = CardDefaults.cardColors(containerColor = NoDistraSurface),
             shape = RoundedCornerShape(20.dp)
         ) {
             Column(
@@ -338,7 +342,7 @@ private fun ColumnScope.LimitStep(
             ) {
                 Text(
                     formatPlannedUsage(state.plannedUsageMinutes),
-                    color = ForestGreen,
+                    color = NoDistraPrimary,
                     style = MaterialTheme.typography.displaySmall
                 )
                 Row(
@@ -354,7 +358,7 @@ private fun ColumnScope.LimitStep(
                 }
             }
         }
-        Text("Puedes elegir entre 15 minutos y 8 horas.", color = MutedText)
+        Text("Puedes elegir entre 15 minutos y 8 horas.", color = NoDistraMuted)
     }
 }
 
@@ -384,22 +388,22 @@ private fun ColumnScope.AppSelectionStep(
     ) {
         Text(
             "Elige las apps a monitorear",
-            color = SoftWhite,
+            color = NoDistraOnBackground,
             style = MaterialTheme.typography.headlineMedium
         )
         Text(
             "Selecciona apps de ocio. La selección se guarda localmente en este dispositivo.",
-            color = MutedText
+            color = NoDistraMuted
         )
 
         Card(
-            colors = CardDefaults.cardColors(containerColor = SlateGray),
+            colors = CardDefaults.cardColors(containerColor = NoDistraSurface),
             shape = RoundedCornerShape(16.dp)
         ) {
             if (state.apps.isEmpty()) {
                 Text(
                     "No se encontraron apps con icono en el launcher.",
-                    color = MutedText,
+                    color = NoDistraMuted,
                     modifier = Modifier.padding(16.dp)
                 )
             } else {
@@ -418,7 +422,7 @@ private fun ColumnScope.AppSelectionStep(
                                         top = 14.dp,
                                         bottom = 6.dp
                                     ),
-                                    color = MutedText,
+                                    color = NoDistraMuted,
                                     style = MaterialTheme.typography.labelLarge
                                 )
                             }
@@ -436,15 +440,16 @@ private fun ColumnScope.AppSelectionStep(
                                     Text(
                                         app.name,
                                         modifier = Modifier.weight(1f),
-                                        color = SoftWhite
+                                        color = NoDistraOnBackground
                                     )
                                     if (app.recommended) {
                                         Text(
                                             "Recomendada",
-                                            color = ForestGreen,
+                                            color = NoDistraPrimary,
                                             style = MaterialTheme.typography.labelSmall
                                         )
                                     }
+                                    AppIcon(app.packageName, app.name)
                                 }
                             }
                         }
@@ -452,7 +457,7 @@ private fun ColumnScope.AppSelectionStep(
             }
         }
 
-        Text("Accesos necesarios para las funciones de Android", color = SoftWhite,
+        Text("Accesos necesarios para las funciones de Android", color = NoDistraOnBackground,
             style = MaterialTheme.typography.titleMedium)
 
         PermissionCard(
@@ -478,7 +483,7 @@ private fun PermissionCard(
     onClick: () -> Unit
 ) {
     Card(
-        colors = CardDefaults.cardColors(containerColor = SlateGray),
+        colors = CardDefaults.cardColors(containerColor = NoDistraSurface),
         shape = RoundedCornerShape(14.dp)
     ) {
         Column(
@@ -489,7 +494,7 @@ private fun PermissionCard(
         ) {
             Text(
                 text = "$title: ${if (granted) "Activado" else "Pendiente"}",
-                color = if (granted) ForestGreen else SoftWhite
+                color = if (granted) NoDistraPrimary else NoDistraOnBackground
             )
             OutlinedButton(onClick = onClick) {
                 Text(buttonText)

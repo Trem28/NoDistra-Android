@@ -1,5 +1,7 @@
 package com.example.nodistra.presentation.navigation
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Home
@@ -41,7 +43,11 @@ fun NavGraph(
     NavHost(
         navController = navController,
         startDestination = MainDestination.Dashboard.route,
-        modifier = modifier
+        modifier = modifier,
+        enterTransition = { EnterTransition.None },
+        exitTransition = { ExitTransition.None },
+        popEnterTransition = { EnterTransition.None },
+        popExitTransition = { ExitTransition.None }
     ) {
         composable(MainDestination.Dashboard.route) {
             val viewModel: DashboardViewModel = viewModel()

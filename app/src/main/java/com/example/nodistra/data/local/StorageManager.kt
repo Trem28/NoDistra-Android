@@ -18,9 +18,12 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import com.example.nodistra.domain.model.BlockReason
 import com.example.nodistra.domain.model.BlockState
+import com.example.nodistra.domain.model.AppThemeMode
 import com.example.nodistra.domain.model.UserProfile
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
@@ -130,6 +133,27 @@ class StorageManager private constructor(context: Context) {
         val onboardingCompleted = booleanPreferencesKey("dd_onboarding_completed")
         val lastSyncTimestamp = doublePreferencesKey("dd_last_sync_timestamp")
         val dailyLimitDay = stringPreferencesKey("dd_daily_limit_reached_day")
+        val themeMode = stringPreferencesKey("dd_theme_mode")
+    }
+
+    val themeMode: Flow<AppThemeMode>
+        get() = sharedPreferences.data.map { preferences ->
+            AppThemeMode.entries.firstOrNull { it.name == preferences[Keys.themeMode] }
+                ?: AppThemeMode.NODISTRA_BLACK
+        }
+
+    suspend fun saveThemeMode(themeMode: AppThemeMode) {
+        queue.withLock {
+            try {
+                sharedPreferences.edit { preferences ->
+                    preferences[Keys.themeMode] = themeMode.name
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                throw StorageError.saveFailed(error)
+            }
+        }
     }
 
     suspend fun saveUserProfile(profile: UserProfile) {

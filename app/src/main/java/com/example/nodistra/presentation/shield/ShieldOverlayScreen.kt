@@ -1,5 +1,13 @@
 package com.example.nodistra.presentation.shield
 
+import com.example.nodistra.presentation.format.formatDuration
+
+import com.example.nodistra.ui.theme.NoDistraBackground
+import com.example.nodistra.ui.theme.NoDistraMuted
+import com.example.nodistra.ui.theme.NoDistraOnBackground
+import com.example.nodistra.ui.theme.NoDistraPrimary
+
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -20,7 +28,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.nodistra.domain.model.BlockReason
@@ -29,10 +36,6 @@ import kotlinx.coroutines.delay
 import java.time.Duration
 import java.time.Instant
 
-private val ShieldNavy = Color(0xFF0F141C)
-private val ShieldForest = Color(0xFF2D6A4F)
-private val ShieldText = Color(0xFFF2F4F2)
-private val ShieldMuted = Color(0xFFC1C9CC)
 
 @Composable
 fun ShieldOverlayScreen(
@@ -76,7 +79,7 @@ fun ShieldOverlayScreen(
 
     Surface(
         modifier = Modifier.fillMaxSize(),
-        color = ShieldNavy
+        color = NoDistraBackground
     ) {
         Column(
             modifier = Modifier
@@ -87,7 +90,7 @@ fun ShieldOverlayScreen(
         ) {
             Text(
                 text = title,
-                color = ShieldText,
+                color = NoDistraOnBackground,
                 style = MaterialTheme.typography.headlineMedium,
                 textAlign = TextAlign.Center
             )
@@ -96,7 +99,7 @@ fun ShieldOverlayScreen(
 
             Text(
                 text = blockState.message.ifBlank { subtitle },
-                color = ShieldMuted,
+                color = NoDistraMuted,
                 style = MaterialTheme.typography.bodyLarge,
                 textAlign = TextAlign.Center
             )
@@ -104,8 +107,8 @@ fun ShieldOverlayScreen(
             if (remainingSeconds > 0) {
                 Spacer(Modifier.height(24.dp))
                 Text(
-                    text = "Se desbloquea en ${formatRemainingTime(remainingSeconds)}",
-                    color = ShieldMuted,
+                    text = "Se desbloquea en ${formatDuration(remainingSeconds)}",
+                    color = NoDistraMuted,
                     style = MaterialTheme.typography.titleMedium
                 )
             }
@@ -116,18 +119,12 @@ fun ShieldOverlayScreen(
                 onClick = onReturnToHome,
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = ShieldForest,
-                    contentColor = ShieldText
+                    containerColor = NoDistraPrimary,
+                    contentColor = NoDistraOnBackground
                 )
             ) {
                 Text("Volver a la pantalla de inicio")
             }
         }
     }
-}
-
-private fun formatRemainingTime(seconds: Long): String {
-    val hours = seconds / 3_600
-    val minutes = (seconds % 3_600) / 60
-    return "${hours}h ${minutes}m"
 }
