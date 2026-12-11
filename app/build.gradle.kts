@@ -11,7 +11,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.example.nodistra"
+        applicationId = "com.trem28.nodistra"
         minSdk = 24
         targetSdk = 37
         versionCode = 1
