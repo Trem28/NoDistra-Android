@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -49,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -437,11 +439,20 @@ private fun ColumnScope.AppSelectionStep(
                                         checked = app.packageName in state.selectedPackageNames,
                                         onCheckedChange = { onToggleApp(app.packageName) }
                                     )
-                                    Text(
-                                        app.name,
+                                    Row(
                                         modifier = Modifier.weight(1f),
-                                        color = NoDistraOnBackground
-                                    )
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            app.name,
+                                            modifier = Modifier.weight(1f, fill = false),
+                                            color = NoDistraOnBackground,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        AppIcon(app.packageName, app.name)
+                                    }
                                     if (app.recommended) {
                                         Text(
                                             "Recomendada",
@@ -449,7 +460,6 @@ private fun ColumnScope.AppSelectionStep(
                                             style = MaterialTheme.typography.labelSmall
                                         )
                                     }
-                                    AppIcon(app.packageName, app.name)
                                 }
                             }
                         }

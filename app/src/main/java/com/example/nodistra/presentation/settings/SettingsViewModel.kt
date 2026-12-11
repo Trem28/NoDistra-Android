@@ -1,12 +1,9 @@
 package com.example.nodistra.presentation.settings
 
 import android.app.Application
-import android.content.Intent
-import android.provider.Settings
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.nodistra.data.local.StorageManager
-import com.example.nodistra.data.service.AccessibilityServiceStatus
 import com.example.nodistra.data.service.InstalledAppCatalog
 import com.example.nodistra.data.service.PackageChangeMonitor
 import com.example.nodistra.data.service.UsageStatsHelper
@@ -14,7 +11,6 @@ import com.example.nodistra.domain.engine.BlockEngine
 import com.example.nodistra.domain.model.AppThemeMode
 import com.example.nodistra.domain.model.UserProfile
 import com.example.nodistra.domain.usecase.MonitoringScheduler
-import com.example.nodistra.service.AppBlockerAccessibilityService
 import java.time.Instant
 import java.time.LocalTime
 import kotlinx.coroutines.CancellationException
@@ -34,8 +30,7 @@ data class SettingsApp(
     val packageName: String,
     val name: String,
     val category: String,
-    val categoryOrder: Int,
-    val recommended: Boolean
+    val categoryOrder: Int
 )
 
 data class SettingsUiState(
@@ -45,7 +40,6 @@ data class SettingsUiState(
     val wakeTime: LocalTime = LocalTime.of(7, 0),
     val apps: List<SettingsApp> = emptyList(),
     val selectedPackageNames: Set<String> = emptySet(),
-    val isAccessibilityServiceEnabled: Boolean = false,
     val isLocked: Boolean = false,
     val unlockTime: Instant? = null,
     val isLoading: Boolean = true,
@@ -89,9 +83,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                     val profile = storage.loadUserProfile()
                     val blockState = storage.loadBlockState()
                     val apps = loadInstalledApps()
-                    val accessibilityEnabled = isAccessibilityServiceEnabled()
 
-                    LoadResult(profile, blockState, apps, accessibilityEnabled)
+                    LoadResult(profile, blockState, apps)
                 }
 
                 val activeBlock = result.blockState?.takeIf {
@@ -113,7 +106,6 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                                 }
                                 ?: emptySet(),
                         apps = result.apps,
-                        isAccessibilityServiceEnabled = result.isAccessibilityServiceEnabled,
                         isLocked = activeBlock != null,
                         unlockTime = activeBlock?.unlockTime,
                         isLoading = false,
@@ -138,14 +130,6 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                     )
                 }
             }
-        }
-    }
-
-    fun refreshAccessibilityStatus() {
-        val enabled = isAccessibilityServiceEnabled()
-        _uiState.update { current ->
-            if (current.isAccessibilityServiceEnabled == enabled) current
-            else current.copy(isAccessibilityServiceEnabled = enabled)
         }
     }
 
@@ -348,21 +332,6 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun openAccessibilitySettings() {
-        try {
-            appContext.startActivity(
-                Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-            )
-        } catch (error: Exception) {
-            showMessage(
-                error.localizedMessage ?: "No se pudieron abrir los ajustes de accesibilidad.",
-                isError = true
-            )
-        }
-    }
-
     fun clearMessage() {
         _uiState.update { it.copy(message = null, messageIsError = false) }
     }
@@ -394,24 +363,15 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                     packageName = installedApp.packageName,
                     name = installedApp.label,
                     category = installedApp.category.label,
-                    categoryOrder = installedApp.category.order,
-                    recommended = installedApp.category.recommended
+                    categoryOrder = installedApp.category.order
                 )
             }
-    }
-
-    private fun isAccessibilityServiceEnabled(): Boolean {
-        return AccessibilityServiceStatus.isEnabled(
-            appContext,
-            AppBlockerAccessibilityService::class.java
-        )
     }
 
     private data class LoadResult(
         val profile: UserProfile?,
         val blockState: com.example.nodistra.domain.model.BlockState?,
-        val apps: List<SettingsApp>,
-        val isAccessibilityServiceEnabled: Boolean
+        val apps: List<SettingsApp>
     )
 
     private class ActiveBlockException(

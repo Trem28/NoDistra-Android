@@ -12,11 +12,11 @@ import com.example.nodistra.ui.theme.NoDistraPrimary
 import com.example.nodistra.ui.theme.NoDistraSurface
 
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
@@ -62,10 +63,13 @@ import java.time.format.DateTimeFormatter
 @Composable
 fun DashboardScreen(
     viewModel: DashboardViewModel,
-    onOpenSettings: () -> Unit = {}
+    onOpenSettings: () -> Unit = {},
+    dockTopPx: Int = 0,
+    screenHeightPx: Int = 0
 ) {
     val state by viewModel.uiState.collectAsState()
     val lifecycleOwner = LocalLifecycleOwner.current
+    val density = LocalDensity.current
 
     LaunchedEffect(lifecycleOwner, viewModel) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -109,12 +113,21 @@ fun DashboardScreen(
     }
 
     Scaffold(containerColor = NoDistraBackground) { padding ->
+        val dockViewportPadding = with(density) {
+            if (dockTopPx > 0 && screenHeightPx > 0) {
+                (screenHeightPx - dockTopPx).toDp() -
+                    padding.calculateBottomPadding()
+            } else {
+                0.dp
+            }
+        }.coerceAtLeast(0.dp)
+
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .background(NoDistraBackground)
                 .padding(horizontal = 16.dp),
+            contentPadding = PaddingValues(bottom = dockViewportPadding),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item {
@@ -165,7 +178,6 @@ fun DashboardScreen(
             item {
                 RulesCard(state = state)
             }
-
         }
     }
 }

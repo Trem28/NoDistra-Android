@@ -38,7 +38,9 @@ internal val mainDestinations = listOf(
 @Composable
 fun NavGraph(
     navController: NavHostController,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    dockTopPx: Int = 0,
+    screenHeightPx: Int = 0
 ) {
     NavHost(
         navController = navController,
@@ -51,7 +53,11 @@ fun NavGraph(
     ) {
         composable(MainDestination.Dashboard.route) {
             val viewModel: DashboardViewModel = viewModel()
-            DashboardScreen(viewModel = viewModel)
+            DashboardScreen(
+                viewModel = viewModel,
+                dockTopPx = dockTopPx,
+                screenHeightPx = screenHeightPx
+            )
         }
 
         composable(MainDestination.Report.route) {

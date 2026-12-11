@@ -34,7 +34,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -50,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -69,8 +69,12 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
     val app = LocalContext.current.applicationContext as NoDistraApplication
     val themeMode by app.themeMode.collectAsState()
     var themeMenuExpanded by remember { mutableStateOf(false) }
-    val appsByCategory = remember(state.apps) {
+    val selectedApps = remember(state.apps, state.selectedPackageNames) {
+        state.apps.filter { it.packageName in state.selectedPackageNames }
+    }
+    val appsByCategory = remember(state.apps, state.selectedPackageNames) {
         state.apps
+            .filterNot { it.packageName in state.selectedPackageNames }
             .groupBy { it.categoryOrder to it.category }
             .toSortedMap(compareBy<Pair<Int, String>> { it.first }.thenBy { it.second })
     }
@@ -78,7 +82,6 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
     DisposableEffect(lifecycleOwner, viewModel) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                viewModel.refreshAccessibilityStatus()
                 viewModel.refreshApps()
                 viewModel.refreshBlockLock()
             }
@@ -281,6 +284,37 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                     }
                 }
 
+                item(key = "selected_apps_header") {
+                    Text(
+                        "Seleccionadas",
+                        modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 2.dp),
+                        color = NoDistraMuted,
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
+
+                if (selectedApps.isEmpty()) {
+                    item(key = "selected_apps_empty") {
+                        Text(
+                            "No hay aplicaciones seleccionadas.",
+                            modifier = Modifier.padding(horizontal = 8.dp),
+                            color = NoDistraMuted
+                        )
+                    }
+                } else {
+                    items(
+                        selectedApps,
+                        key = { "selected_${it.packageName}" }
+                    ) { app ->
+                        AppSelectionRow(
+                            app = app,
+                            checked = true,
+                            enabled = !state.isLocked && !state.isSaving,
+                            onCheckedChange = { viewModel.toggleApp(app.packageName) }
+                        )
+                    }
+                }
+
                 if (state.apps.isEmpty()) {
                     item {
                         Text(
@@ -304,84 +338,52 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                                 )
                             }
                             items(apps, key = { it.packageName }) { app ->
-                                Card(
-                                    colors = CardDefaults.cardColors(containerColor = NoDistraSurface),
-                                    shape = RoundedCornerShape(12.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 12.dp, vertical = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Checkbox(
-                                            checked = app.packageName in state.selectedPackageNames,
-                                            onCheckedChange = { viewModel.toggleApp(app.packageName) },
-                                            enabled = !state.isLocked && !state.isSaving
-                                        )
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(app.name, color = NoDistraOnBackground)
-                                            if (app.recommended) {
-                                                Text(
-                                                    "Recomendada para limitar",
-                                                    color = NoDistraPrimary,
-                                                    style = MaterialTheme.typography.labelSmall
-                                                )
-                                            }
-                                        }
-                                        AppIcon(app.packageName, app.name)
+                                AppSelectionRow(
+                                    app = app,
+                                    checked = app.packageName in state.selectedPackageNames,
+                                    enabled = !state.isLocked && !state.isSaving,
+                                    onCheckedChange = {
+                                        viewModel.toggleApp(app.packageName)
                                     }
-                                }
-                            }
-                        }
-                }
-
-                item {
-                    SectionCard(title = "Permiso de Accesibilidad") {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                if (state.isAccessibilityServiceEnabled) {
-                                    "Servicio de NoDistra"
-                                } else {
-                                    "Activa el servicio de NoDistra"
-                                },
-                                color = NoDistraOnBackground,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Surface(
-                                color = if (state.isAccessibilityServiceEnabled) {
-                                    NoDistraPrimary.copy(alpha = 0.3f)
-                                } else {
-                                    NoDistraMuted.copy(alpha = 0.15f)
-                                },
-                                shape = RoundedCornerShape(50)
-                            ) {
-                                Text(
-                                    if (state.isAccessibilityServiceEnabled) "✓ Permitido" else "Pendiente",
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                    color = if (state.isAccessibilityServiceEnabled) {
-                                        NoDistraPrimary
-                                    } else {
-                                        NoDistraMuted
-                                    },
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Medium
                                 )
                             }
                         }
-                        if (!state.isAccessibilityServiceEnabled) {
-                            OutlinedButton(onClick = viewModel::openAccessibilitySettings) {
-                                Text("Abrir ajustes de accesibilidad")
-                            }
-                        }
-                    }
                 }
 
             }
+        }
+    }
+}
+
+@Composable
+private fun AppSelectionRow(
+    app: SettingsApp,
+    checked: Boolean,
+    enabled: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = NoDistraSurface),
+        shape = RoundedCornerShape(12.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics(mergeDescendants = true) {}
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Checkbox(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                enabled = enabled
+            )
+            Text(
+                app.name,
+                modifier = Modifier.weight(1f),
+                color = NoDistraOnBackground
+            )
+            AppIcon(app.packageName, label = null)
         }
     }
 }
