@@ -69,7 +69,7 @@ class AppBlockerAccessibilityService : AccessibilityService() {
                         ?: return@withContext null
                     val usageHelper = UsageStatsHelper(applicationContext)
                     val usedSecondsToday = if (usageHelper.hasUsageAccess()) {
-                        usageHelper.getDailyUsage(profile).totalSeconds
+                        usageHelper.getDailyUsageSeconds(profile)
                     } else {
                         null
                     }

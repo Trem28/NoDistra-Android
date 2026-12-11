@@ -38,7 +38,7 @@ class BlockSchedulerWorker(
             val wasBlocked = storage.loadBlockState().isActiveAt(now)
 
             val usedSecondsToday = if (hasUsageAccess()) {
-                UsageStatsHelper(applicationContext).getDailyUsage(profile).totalSeconds
+                UsageStatsHelper(applicationContext).getDailyUsageSeconds(profile)
             } else {
                 null
             }

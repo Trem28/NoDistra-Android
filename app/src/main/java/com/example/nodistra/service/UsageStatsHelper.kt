@@ -5,7 +5,6 @@ import android.app.usage.UsageStatsManager
 import android.app.usage.UsageEvents
 import android.content.Context
 import android.content.pm.PackageManager
-import android.graphics.drawable.Drawable
 import android.os.Build
 import android.os.Process
 import com.example.nodistra.domain.model.UserProfile
@@ -19,8 +18,12 @@ import kotlinx.coroutines.withContext
 data class AppUsage(
     val packageName: String,
     val appName: String,
-    val durationSeconds: Long,
-    val icon: Drawable?
+    val durationSeconds: Long
+)
+
+data class DailyUsageTotals(
+    val totalSeconds: Long,
+    val appSeconds: List<Long>
 )
 
 data class DayUsage(
@@ -79,6 +82,35 @@ class UsageStatsHelper(context: Context) {
         )
     }
 
+    suspend fun getDailyUsageSeconds(
+        profile: UserProfile,
+        date: LocalDate = LocalDate.now()
+    ): Long = withContext(Dispatchers.IO) {
+        requireUsageAccess()
+        queryUsageForDay(
+            selectedPackageNames = profile.selectedPackageNames,
+            date = date
+        ).values.sum() / MILLIS_PER_SECOND
+    }
+
+    suspend fun getDailyUsageTotals(
+        profile: UserProfile,
+        date: LocalDate = LocalDate.now()
+    ): DailyUsageTotals = withContext(Dispatchers.IO) {
+        requireUsageAccess()
+        val usageByPackage = queryUsageForDay(
+            selectedPackageNames = profile.selectedPackageNames,
+            date = date
+        )
+        DailyUsageTotals(
+            totalSeconds = usageByPackage.values.sum() / MILLIS_PER_SECOND,
+            appSeconds = usageByPackage.values
+                .sortedDescending()
+                .take(MAX_DASHBOARD_APPS)
+                .map { it / MILLIS_PER_SECOND }
+        )
+    }
+
     suspend fun getWeeklyUsage(
         profile: UserProfile,
         endDate: LocalDate = LocalDate.now()
@@ -131,6 +163,11 @@ class UsageStatsHelper(context: Context) {
         date: LocalDate
     ): Map<String, Long> {
         if (selectedPackageNames.isEmpty()) return emptyMap()
+        val packageManager = appContext.packageManager
+        val monitorablePackages = selectedPackageNames.filterTo(mutableSetOf()) { packageName ->
+            MonitorableAppFilter.isMonitorable(packageManager, packageName)
+        }
+        if (monitorablePackages.isEmpty()) return emptyMap()
 
         val usageStatsManager =
             appContext.getSystemService(UsageStatsManager::class.java)
@@ -159,12 +196,7 @@ class UsageStatsHelper(context: Context) {
         while (events.hasNextEvent()) {
             events.getNextEvent(event)
             val packageName = event.packageName ?: continue
-            if (
-                packageName !in selectedPackageNames ||
-                !MonitorableAppFilter.isMonitorable(appContext.packageManager, packageName)
-            ) {
-                continue
-            }
+            if (packageName !in monitorablePackages) continue
 
             val isForegroundEvent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 event.eventType == UsageEvents.Event.ACTIVITY_RESUMED
@@ -208,23 +240,15 @@ class UsageStatsHelper(context: Context) {
                 appContext.packageManager.getApplicationLabel(it).toString()
             } ?: packageName
 
-            val icon = try {
-                appInfo?.let {
-                    appContext.packageManager.getApplicationIcon(it)
-                }
-            } catch (_: PackageManager.NameNotFoundException) {
-                null
-            }
-
             AppUsage(
                 packageName = packageName,
                 appName = appName,
-                durationSeconds = durationMillis / MILLIS_PER_SECOND,
-                icon = icon
+                durationSeconds = durationMillis / MILLIS_PER_SECOND
             )
         }.sortedByDescending(AppUsage::durationSeconds)
 
     private companion object {
+        const val MAX_DASHBOARD_APPS = 12
         const val MILLIS_PER_SECOND = 1_000L
         const val MILLIS_PER_DAY = 24 * 60 * 60 * 1_000L
     }
